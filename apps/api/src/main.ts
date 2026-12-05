@@ -11,6 +11,8 @@ import { z } from 'zod';
 import { canTransition, statuses } from './lifecycle.js';
 
 import { permissionsFor, roles, type Permission } from './access.js';
+import { Employee, EquipmentRequest, preparation, equipmentItems, equipmentSelector, processEquipment, laptopCategory } from './equipment.js';
+import { Invoice } from './invoices.js';
 import { Audit, auditDetails, changeAudit } from './audit.js';
 
 const org = { type: String, required: true };
@@ -29,11 +31,13 @@ const assetSchema = new Schema({
   category: { type: String, required: true }, location: String, serial: String,
   status: { type: String, enum: statuses, required: true, default: 'available' },
   assignee: String,
+  reservation: Schema.Types.ObjectId,
+  issuedEquipment: [String],
 }, { timestamps: true });
 assetSchema.index({ org: 1, tag: 1 }, { unique: true });
-const Asset = mongoose.model('Asset', assetSchema);
+export const Asset = mongoose.model('Asset', assetSchema);
 const Counter = mongoose.model('Counter', new Schema({ _id: String, sequence: Number }));
-const History = mongoose.model('AssetHistory', new Schema({
+export const History = mongoose.model('AssetHistory', new Schema({
   org, asset: { type: Schema.Types.ObjectId, required: true }, previous: String,
   status: String, previousAssignee: String, assignee: String, reason: String, actor: String,
 }, { timestamps: true }));
@@ -85,6 +89,9 @@ async function actor(header?: string, permission?: Permission) {
 }
 function enforceOrigin(origin?: string) {
   if (!origin || origin !== process.env.APP_ORIGIN) throw new ForbiddenException('Origin rejected');
+}
+function equipmentActor(user: { org: string; email: string; role: string }) {
+  return { org: user.org, email: user.email, it: permissionsFor(user.role).includes('equipment.manage') };
 }
 type Reply = { header(name: string, value: string): void };
 
@@ -193,6 +200,118 @@ class ApiController {
     return changeAudit(user.org, id, user.email, { complete: true });
   }
 
+  @Get('employees')
+  async employees(@Headers('cookie') header: string) {
+    const user = await actor(header, 'equipment.manage');
+    return Employee.find({ org: user.org }).sort({ name: 1 }).limit(500).select('-org -revision -__v').lean();
+  }
+
+  @Post('employees')
+  async addEmployee(@Headers('origin') origin: string, @Headers('cookie') header: string, @Body() body: unknown) {
+    enforceOrigin(origin);
+    const user = await actor(header, 'equipment.manage');
+    const input = parse(z.strictObject({
+      employeeId: text, name: text, email, manager: email, phone: text.optional(), company: text.optional(),
+      department: text.optional(), designation: text.optional(), site: text.optional(), location: text.optional(),
+      joiningDate: z.iso.date().optional(), lastWorkingDate: z.iso.date().optional(),
+      status: z.enum(['active', 'inactive', 'resigned', 'terminated']).default('active'),
+    }), body);
+    const accounts = await User.find({ org: user.org, email: mongoose.trusted({ $in: [input.email, input.manager] }) });
+    if (accounts.length !== 2 || accounts.some(account => !permissionsFor(account.role).includes('equipment.request'))) {
+      throw new BadRequestException('Employee and manager need distinct accounts with equipment access in this organization');
+    }
+    try {
+      const employee = await Employee.create({ ...input, org: user.org });
+      return { _id: employee._id };
+    } catch (cause) {
+      if (cause instanceof mongoose.mongo.MongoServerError && cause.code === 11000) throw new ConflictException('Employee ID or email already exists');
+      throw cause;
+    }
+  }
+
+  @Get('equipment/requests')
+  async equipmentRequests(@Headers('cookie') header: string) {
+    const user = await actor(header, 'equipment.request');
+    return { requests: await EquipmentRequest.find(equipmentSelector(equipmentActor(user))).sort({ createdAt: -1 })
+      .limit(250).select('-org -__v').lean(), preparation, equipmentItems };
+  }
+
+  @Post('equipment/requests')
+  async equipmentRequest(@Headers('origin') origin: string, @Headers('cookie') header: string, @Body() body: unknown) {
+    enforceOrigin(origin);
+    const user = await actor(header, 'equipment.request');
+    const input = parse(z.strictObject({ kind: z.enum(['issue', 'return', 'replacement']), employee: email.optional(),
+      reason: text, items: z.array(z.enum(equipmentItems)).max(10).optional() }), body);
+    const identity = input.employee ?? user.email;
+    if (identity !== user.email && !equipmentActor(user).it) throw new ForbiddenException();
+    const employee = await Employee.findOne({ org: user.org, email: identity });
+    if (!employee || (input.kind !== 'return' && employee.status !== 'active')) throw new BadRequestException('An eligible employee record is required');
+    const assigned = await Asset.find({ org: user.org, assignee: identity, status: 'assigned', category: laptopCategory }).limit(2);
+    if (input.kind === 'issue' ? assigned.length > 0 : assigned.length !== 1) throw new ConflictException('Employee laptop assignment does not match this request');
+    const previous = assigned[0];
+    const request = await EquipmentRequest.create({
+      org: user.org, creator: user.email, employee: identity, manager: employee.manager, kind: input.kind,
+      reason: input.reason, requested: [...new Set(input.items)], previousItems: previous?.issuedEquipment ?? [],
+      previous: previous?._id, previousTag: previous?.tag,
+      events: [{ stage: 'manager', actor: user.email, note: input.reason, at: new Date() }],
+    });
+    return { _id: request._id };
+  }
+
+  @Post('equipment/requests/:id/action')
+  async equipmentAction(@Headers('origin') origin: string, @Headers('cookie') header: string,
+                        @Param('id') id: string, @Body() body: unknown) {
+    enforceOrigin(origin);
+    const user = await actor(header, 'equipment.request');
+    const input = parse(z.strictObject({
+      action: z.enum(['approve', 'reject', 'changes', 'reserve', 'prepare', 'return-check', 'acknowledge', 'cancel']),
+      note: text.optional(), tag: text.optional(), oldTag: text.optional(), serial: text.optional(), condition: text.optional(),
+      destination: z.enum(['available', 'maintenance', 'retired']).optional(),
+      checklist: z.array(z.strictObject({ item: z.enum(preparation), disposition: z.enum(['completed', 'not-applicable']) })).max(18).optional(),
+      items: z.array(z.enum(equipmentItems)).max(10).optional(), previousItems: z.array(z.enum(equipmentItems)).max(10).optional(),
+      migrationConfirmed: z.boolean().optional(),
+    }), body);
+    return processEquipment(Asset, History, id, equipmentActor(user), input);
+  }
+
+  @Get('invoices')
+  async invoices(@Headers('cookie') header: string) {
+    const user = await actor(header, 'invoices.manage');
+    return Invoice.find({ org: user.org }).sort({ date: -1, createdAt: -1 }).limit(500)
+      .populate({ path: 'assetIds', select: 'tag name serial assignee', match: { org: user.org } }).select('-org -__v').lean();
+  }
+
+  @Post('invoices')
+  async addInvoice(@Headers('origin') origin: string, @Headers('cookie') header: string, @Body() body: unknown) {
+    enforceOrigin(origin);
+    const user = await actor(header, 'invoices.manage');
+    const minor = z.number().int().min(0).max(10000000000);
+    const gstin = z.string().trim().toUpperCase().regex(/^[0-9]{2}[A-Z0-9]{13}$/);
+    const input = parse(z.strictObject({
+      number: text, date: z.iso.date(), supplier: text, company: text.optional(),
+      supplierGstin: gstin.optional(), companyGstin: gstin.optional(), category: text.optional(),
+      description: text.optional(), quantity: z.number().int().min(1).max(10000), unitMinor: minor,
+      cgstMinor: minor, sgstMinor: minor, igstMinor: minor, currency: z.string().regex(/^[A-Z]{3}$/),
+      warranty: text.optional(), remarks: text.optional(), assetTags: z.array(text).max(100),
+    }), body);
+    if (input.igstMinor > 0 && (input.cgstMinor > 0 || input.sgstMinor > 0)) {
+      throw new BadRequestException('Use IGST or CGST and SGST for an invoice');
+    }
+    const tags = [...new Set(input.assetTags)];
+    const assets = await Asset.find({ org: user.org, tag: mongoose.trusted({ $in: tags }) }).select('_id');
+    if (assets.length !== tags.length) throw new BadRequestException('One or more asset tags were not found in your organization');
+    const taxableMinor = input.quantity * input.unitMinor;
+    const taxMinor = input.cgstMinor + input.sgstMinor + input.igstMinor;
+    try {
+      const invoice = await Invoice.create({ ...input, taxableMinor, taxMinor, totalMinor: taxableMinor + taxMinor,
+        org: user.org, assetIds: assets.map(asset => asset._id), createdBy: user.email, updatedBy: user.email });
+      return { _id: invoice._id };
+    } catch (cause) {
+      if (cause instanceof mongoose.mongo.MongoServerError && cause.code === 11000) throw new ConflictException('Invoice already exists for this supplier');
+      throw cause;
+    }
+  }
+
   @Get('assets')
   async assets(@Headers('cookie') header?: string) {
     const user = await actor(header, 'assets.read');
@@ -248,6 +367,12 @@ class ApiController {
     return mongoose.connection.transaction(async session => {
       const asset = await Asset.findOne({ _id: id, org: user.org }).session(session);
       if (!asset) throw new NotFoundException('Asset not found');
+      if (asset.reservation || (laptopCategory.test(asset.category) &&
+          (asset.issuedEquipment?.length || await Employee.exists({
+            org: user.org, email: mongoose.trusted({ $in: [asset.assignee, input.assignee].filter((value): value is string => typeof value === 'string') }),
+          }).session(session)))) {
+        throw new ConflictException('Use the equipment request workflow for this laptop');
+      }
       if (asset.status !== input.expected || !canTransition(asset.status, input.status)) {
         throw new ConflictException('Asset status changed or this transition is unavailable');
       }
@@ -274,7 +399,7 @@ class ApplicationModule {}
 async function main() {
   if (!process.env.MONGODB_URI || !process.env.APP_ORIGIN) throw new Error('MONGODB_URI and APP_ORIGIN are required');
   await mongoose.connect(process.env.MONGODB_URI, { sanitizeFilter: true });
-  await Promise.all([User.init(), Session.init(), Asset.init(), History.init(), Counter.init(), Audit.init()]);
+  await Promise.all([User.init(), Session.init(), Asset.init(), History.init(), Counter.init(), Audit.init(), Employee.init(), EquipmentRequest.init(), Invoice.init()]);
   if (process.argv.includes('--create-admin') || process.argv.includes('--create-user')) {
     const input = parse(z.strictObject({ email, password: z.string().min(14).max(256), org: text }), {
       email: process.env.BOOTSTRAP_EMAIL, password: process.env.BOOTSTRAP_PASSWORD, org: process.env.BOOTSTRAP_ORG,

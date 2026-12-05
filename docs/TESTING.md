@@ -13,3 +13,7 @@ Type checks, production builds and the integration suite passed. The suite cover
 ## Enterprise sidebar validation
 
 Frontend lint, type checks, production builds, lifecycle and navigation unit tests, and Docker integration passed. Integration requested all 149 registered menu URLs and confirmed a missing route returned 404. It also verified a read-only session could read scoped inventory and received 403 for asset creation and audits. Desktop and mobile browser checks covered sidebar expansion, compact mode, search, breadcrumbs, readiness, theme switching, audit navigation, and the existing dashboard and inventory. No frontend errors were captured during the browser checks.
+
+## Employee equipment and invoice validation
+
+The isolated Compose project passed production builds, lint, type checks and automated tests. The integration suite verified both approval stages, rejection of self-approval and premature reservations, inventory waiting, preparation validation, employee-only acknowledgement, replacement and return, outstanding accessory checks, tenant isolation, invoice tax totals and asset links. All 150 menu URLs were checked. The browser saved a test invoice, verified its calculated total and opened Laptop Replacement.

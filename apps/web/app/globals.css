@@ -70,3 +70,4 @@ button:focus-visible,a:focus-visible { outline: 2px solid #06b6d4; outline-offse
 @media (prefers-reduced-motion: reduce) {
   .enterprise-nav * { transition-duration: 0s !important; }
 }
+.equipment-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 14px; }

@@ -1,11 +1,12 @@
 export const roles = ['admin', 'viewer', 'super-admin', 'organization-admin', 'it-admin',
   'asset-manager', 'inventory-manager', 'finance-user', 'support-engineer', 'auditor', 'employee', 'read-only'] as const;
 
-export type Permission = 'dashboard.read' | 'assets.read' | 'assets.write' | 'audits.manage' | 'features.read';
+export type Permission = 'dashboard.read' | 'assets.read' | 'assets.write' | 'audits.manage' | 'features.read' | 'equipment.request' | 'equipment.manage' | 'invoices.manage';
 type Role = typeof roles[number];
 const read: readonly Permission[] = ['dashboard.read', 'assets.read'];
-const write: readonly Permission[] = [...read, 'assets.write'];
-const audit: readonly Permission[] = [...write, 'audits.manage'];
+const desk: readonly Permission[] = [...read, 'equipment.request'];
+const write: readonly Permission[] = [...desk, 'assets.write'];
+const audit: readonly Permission[] = [...write, 'audits.manage', 'equipment.manage', 'invoices.manage'];
 const all: readonly Permission[] = [...audit, 'features.read'];
 const grants: Record<Role, readonly Permission[]> = {
   admin: all,
@@ -14,10 +15,10 @@ const grants: Record<Role, readonly Permission[]> = {
   'it-admin': audit,
   'asset-manager': write,
   'inventory-manager': read,
-  'finance-user': read,
+  'finance-user': [...read, 'invoices.manage'],
   'support-engineer': read,
   auditor: read,
-  employee: [],
+  employee: ['equipment.request'],
   'read-only': read,
   viewer: read,
 };

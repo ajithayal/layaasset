@@ -3,20 +3,21 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
-const origin = 'http://localhost:8080';
+const origin = process.env.APP_ORIGIN ?? 'http://localhost:8080';
 const endpoint = origin + '/api/v1/';
 const suffix = randomUUID();
 const firstEmail = 'first-' + suffix + '@example.test';
 const secondEmail = 'second-' + suffix + '@example.test';
 const approverEmail = 'approver-' + suffix + '@example.test';
 const viewerEmail = 'viewer-' + suffix + '@example.test';
+const employeeEmail = 'employee-' + suffix + '@example.test';
 const password = randomUUID() + randomUUID();
-for (const [email, org] of [[firstEmail, 'a-' + suffix], [secondEmail, 'b-' + suffix], [approverEmail, 'a-' + suffix], [viewerEmail, 'a-' + suffix]]) {
+for (const [email, org] of [[firstEmail, 'a-' + suffix], [secondEmail, 'b-' + suffix], [approverEmail, 'a-' + suffix], [viewerEmail, 'a-' + suffix], [employeeEmail, 'a-' + suffix]]) {
   execFileSync('docker', ['compose', 'exec', '-T', '-e', 'BOOTSTRAP_EMAIL',
     '-e', 'BOOTSTRAP_ORG', '-e', 'BOOTSTRAP_PASSWORD', '-e', 'BOOTSTRAP_ROLE', 'api',
     'node', 'apps/api/dist/main.js', '--create-user'], {
       env: { ...process.env, BOOTSTRAP_EMAIL: email, BOOTSTRAP_ORG: org, BOOTSTRAP_PASSWORD: password,
-        BOOTSTRAP_ROLE: email === viewerEmail ? 'read-only' : 'admin' },
+        BOOTSTRAP_ROLE: email === viewerEmail ? 'read-only' : email === employeeEmail ? 'employee' : 'admin' },
       stdio: 'inherit',
     });
 }
@@ -74,14 +75,80 @@ assert.equal(completedAudit.rows[0].note, finding.note);
 assert.equal(completedAudit.rows[0].correction, correction.correction);
 assert.equal(completedAudit.rows[0].approvedBy, approverEmail);
 assert.equal((await record()).status, 409);
-assert.equal((await call('auth/logout', { body: {}, cookie: first })).status, 201);
-assert.equal((await call('auth/me', { cookie: first })).status, 401);
+
 const viewer = await login(viewerEmail);
 const profile = await (await call('auth/me', { cookie: viewer })).json();
 assert.deepEqual(profile.permissions, ['dashboard.read', 'assets.read']);
 assert.equal((await call('assets', { cookie: viewer })).status, 200);
 assert.equal((await call('assets', { cookie: viewer, body })).status, 403);
 assert.equal((await call('audits', { cookie: viewer })).status, 403);
+const employee = await login(employeeEmail);
+assert.equal((await call('assets', { cookie: employee })).status, 403);
+assert.equal((await call('invoices', { cookie: employee })).status, 403);
+assert.equal((await call('employees', { cookie: first, body: {
+  employeeId: 'QA-' + suffix, name: 'Workflow QA employee', email: employeeEmail, manager: approverEmail,
+} })).status, 201);
+const assetTags = [];
+for (const name of ['First issue laptop', 'Replacement laptop']) {
+  const response = await call('assets', { cookie: first, body: { name, category: 'Laptops' } });
+  assert.equal(response.status, 201);
+  assetTags.push((await response.json()).tag);
+}
+const invoice = await call('invoices', { cookie: first, body: {
+  number: 'QA-' + suffix, supplier: 'QA invoice supplier', date: '2026-12-05', quantity: 2,
+  unitMinor: 100000, cgstMinor: 9000, sgstMinor: 9000, igstMinor: 0, currency: 'INR', assetTags,
+} });
+assert.equal(invoice.status, 201);
+const [registered] = await (await call('invoices', { cookie: first })).json();
+assert.equal(registered.totalMinor, 218000);
+assert.equal(registered.assetIds.length, 2);
+assert.deepEqual(await (await call('invoices', { cookie: second })).json(), []);
+
+const requestList = 'equipment/requests';
+const requestAction = (id, cookie, body) => call(requestList + '/' + id + '/action', { cookie, body });
+async function approveEquipment(kind) {
+  const response = await call(requestList, { cookie: employee, body: { kind, reason: 'QA ' + kind } });
+  assert.equal(response.status, 201);
+  const { _id } = await response.json();
+  assert.equal((await requestAction(_id, employee, { action: 'approve', note: 'Self' })).status, 403);
+  assert.equal((await requestAction(_id, first, { action: 'reserve', tag: assetTags[0] })).status, 409);
+  assert.equal((await requestAction(_id, approver, { action: 'approve', note: 'Reporting manager approved' })).status, 201);
+  assert.equal((await requestAction(_id, first, { action: 'approve', note: 'IT approved' })).status, 201);
+  return _id;
+}
+const { preparation } = await (await call(requestList, { cookie: employee })).json();
+async function prepareEquipment(id, tag, migrationConfirmed = false) {
+  assert.equal((await requestAction(id, first, { action: 'reserve', tag })).status, 201);
+  assert.equal((await requestAction(id, first, { action: 'prepare', checklist: [] })).status, 400);
+  assert.equal((await requestAction(id, first, { action: 'prepare', migrationConfirmed, items: ['Charger'],
+    checklist: preparation.map(item => ({ item, disposition: 'completed' })),
+  })).status, 201);
+}
+async function acknowledgeEquipment(id) {
+  assert.equal((await requestAction(id, first, { action: 'acknowledge' })).status, 403);
+  assert.equal((await requestAction(id, employee, { action: 'acknowledge' })).status, 201);
+}
+async function returnEquipment(id, oldTag) {
+  const inspection = { action: 'return-check', oldTag, condition: 'Good', destination: 'available', note: 'QA data handling recorded' };
+  assert.equal((await requestAction(id, first, inspection)).status, 409);
+  assert.equal((await requestAction(id, first, { ...inspection, previousItems: ['Charger'] })).status, 201);
+}
+const issueId = await approveEquipment('issue');
+assert.equal((await requestAction(issueId, first, { action: 'reserve' })).status, 201);
+await prepareEquipment(issueId, assetTags[0]);
+await acknowledgeEquipment(issueId);
+const replacementId = await approveEquipment('replacement');
+await prepareEquipment(replacementId, assetTags[1], true);
+await returnEquipment(replacementId, assetTags[0]);
+await acknowledgeEquipment(replacementId);
+const returnId = await approveEquipment('return');
+await returnEquipment(returnId, assetTags[1]);
+await acknowledgeEquipment(returnId);
+const employeeRequests = await (await call(requestList, { cookie: employee })).json();
+assert.equal(employeeRequests.requests.length, 3);
+assert.ok(employeeRequests.requests.every(request => request.stage === 'completed' && request.documentVersion === 1));
+const assetsAfterReturn = await (await call('assets', { cookie: first })).json();
+assert.ok(assetsAfterReturn.filter(asset => assetTags.includes(asset.tag)).every(asset => asset.status === 'available'));
 for (let start = 0; start < routes.length; start += 12) {
   const statuses = await Promise.all(routes.slice(start, start + 12).map(async route => {
     const response = await fetch(origin + route.path);
@@ -91,7 +158,9 @@ for (let start = 0; start < routes.length; start += 12) {
   for (const [path, status] of statuses) assert.equal(status, 200, path);
 }
 assert.equal((await fetch(origin + '/unknown-navigation-test')).status, 404);
+assert.equal((await call('auth/logout', { body: {}, cookie: first })).status, 201);
+assert.equal((await call('auth/me', { cookie: first })).status, 401);
 const page = await fetch(origin);
 assert.equal(page.status, 200);
 assert.match(await page.text(), /LayaAsset/);
-console.log('Inventory, session, tenant isolation, concurrent checkout, and audit approvals passed.');
+console.log('Inventory, session, tenant isolation, concurrent checkout, audit approvals, employee issue/replacement/return, and invoice registration passed.');

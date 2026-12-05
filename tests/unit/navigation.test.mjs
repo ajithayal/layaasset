@@ -11,7 +11,7 @@ test('matches the functional specification exactly and resolves each unique rout
   ]);
   assert.deepEqual(navigation.map(group => [group.label, group.children.map(child => child.label)]), expected);
   assert.equal(navigation.length, 17);
-  assert.equal(routes.length, 149);
+  assert.equal(routes.length, 150);
   assert.equal(new Set(routes.map(route => route.id)).size, routes.length);
   assert.equal(new Set(routes.map(route => route.path)).size, routes.length);
   for (const route of routes) assert.equal(menuForPath(route.path)?.id, route.id);
@@ -22,11 +22,12 @@ test('matches the functional specification exactly and resolves each unique rout
 test('readiness pages, live links and search respect the API capability grants', () => {
   const administrator = permissionsFor('super-admin');
   assert.equal(visibleMenu(administrator).length, 17);
-  assert.equal(visibleMenu(administrator).flatMap(item => item.children).length, 132);
+  assert.equal(visibleMenu(administrator).flatMap(item => item.children).length, 133);
   assert.equal(visibleMenu(administrator, 'scan & verify')[0].children[0].path, '/audits/scan-and-verify');
   const readOnly = permissionsFor('read-only');
-  for (const path of ['/audits', '/procurement', '/assets/add-asset']) assert.equal(canVisit(menuForPath(path), readOnly), false);
+  for (const path of ['/audits', '/invoices', '/assets/add-asset']) assert.equal(canVisit(menuForPath(path), readOnly), false);
   assert.equal(canVisit(menuForPath('/assets'), readOnly), true);
-  assert.deepEqual(visibleMenu(permissionsFor('employee')), []);
+  assert.equal(visibleMenu(permissionsFor('employee')).length, 2);
+  assert.equal(menuForPath('/procurement'), undefined);
   assert.deepEqual(visibleMenu(permissionsFor('unknown')), []);
 });

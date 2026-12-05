@@ -8,6 +8,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Bell, Moon, Sun } from 'lucide-react';
 import Audits from './audits';
+import Equipment from './equipment';
+import Records from './records';
 import { Brand, MobileSidebar, Sidebar, usePreference } from './sidebar';
 import { canVisit, menuForPath, navigation } from './navigation';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
@@ -153,6 +155,8 @@ export default function Workspace() {
             <Stack spacing={2}><h1>{menu?.label}</h1><div><Chip label={menu?.status} color="info" variant="outlined" /></div>
               <p>This workspace is scheduled for a future release.</p></Stack>
           </section></main>
+          : screen === 'equipment' ? <Equipment key={menu?.id} api={api} email={user.email} manage={permission('equipment.manage')} label={menu?.parentId ? section : 'My Requests'} />
+          : screen === 'employees' || screen === 'invoices' ? <Records key={menu?.id} api={api} label={section} invoices={screen === 'invoices'} />
           : screen === 'audit' ? <Audits api={api} email={user.email} activeLabel={menu?.parentId ? menu.label : undefined} /> : <main className="main"><div className="intro"><div><h1>{section}</h1>
           <p>{screen === 'dashboard' ? 'Track inventory and assignment status.' : 'Register assets and manage their lifecycle.'}</p></div>
           {writable && <Button variant="contained" onClick={() => { setError(''); setCreating(true); }}>Add asset</Button>}

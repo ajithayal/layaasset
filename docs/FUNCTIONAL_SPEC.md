@@ -4,7 +4,7 @@ This is the design baseline for the next implementation phase. It extends the ru
 
 ## 1. Navigation
 
-The following structure has 17 main menus and 132 submenus. The sidebar uses collapsible groups, an active item indicator, keyboard navigation, and a compact layout for mobile. The dashboard reference informs spacing and hierarchy. LayaAsset retains its own styles and branding. Publish a menu entry when its view, access policy, and data path are ready. Per-menu permissions apply to direct URLs, API calls, downloads, and background tasks.
+The following structure has 17 main menus and 133 submenus. The sidebar uses collapsible groups, an active item indicator, keyboard navigation, and a compact layout for mobile. The dashboard reference informs spacing and hierarchy. LayaAsset retains its own styles and branding. Publish a menu entry when its view, access policy, and data path are ready. Per-menu permissions apply to direct URLs, API calls, downloads, and background tasks.
 
 ### 1. Dashboard
 
@@ -19,8 +19,9 @@ The following structure has 17 main menus and 132 submenus. The sidebar uses col
 - All Assets
 - Add Asset
 - Asset Models
-- Asset Check-in
-- Asset Check-out
+- Laptop Issue
+- Laptop Return
+- Laptop Replacement
 - Asset Transfer
 - Asset History
 - Retired Assets
@@ -69,15 +70,15 @@ The following structure has 17 main menus and 132 submenus. The sidebar uses col
 - Stock Movements
 - Reorder Alerts
 
-### 7. Procurement
+### 7. Invoice Management
 
-- Purchase Requests
-- Purchase Orders
-- Goods Receipts
+- Invoice Dashboard
+- All Invoices
+- Add Invoice
 - Suppliers
-- Invoices
-- Budgets
-- Purchase History
+- Asset Invoice Mapping
+- Invoice Documents
+- Invoice Reports
 
 ### 8. People & Organization
 
@@ -201,13 +202,12 @@ Financial, software, maintenance, and approval widgets require their correspondi
 
 Deploy the private Docker stack and verify MongoDB, Redis, and attachment storage. The setup wizard creates the first administrator once, then records branding, regional settings, company structure, authentication, mail, backup settings and system validation. Default timezone is Asia/Kolkata and currency is INR. Verify connectivity without displaying credentials. A completed installation blocks setup re-entry. External access requires an approved HTTPS deployment.
 
-### 2. Procurement and lifecycle
+### 2. Asset lifecycle and invoice registration
 
-Submit a purchase request, approve or reject it, create a purchase order from approved quantities, and receive items against order lines. Registration links physical assets to receipts when available. Assets start available and can be assigned, returned, transferred, sent to maintenance or retired through allowed transitions. A retired asset can be disposed of with recorded authorization. History records actor, reason, timestamp and previous and new state. Concurrent checkout, receipt retries, and approval retries must preserve assignment and stock consistency.
-
+Register existing invoices and link them to asset records. Invoice registration does not initiate purchasing or payment. Assets start available and can be assigned, returned, transferred, sent to maintenance or retired through allowed transitions. History records the actor, reason, timestamp, and previous and new state. Reservations and final assignment must protect against simultaneous requests.
 ### 3. Register an asset
 
-Select company, site and category. Enter the common fields and category-specific information. Enter procurement, warranty, and network details where relevant, then attach authorized files. Validate company and site membership, asset fields and attachments on the server. Create a unique asset tag and history entry with the asset. Generate a QR label that points to the authenticated record. Provide a printable label and refresh the scoped dashboard. Employee selection, if present during registration, starts the assignment workflow.
+Select company, site and category. Enter the common fields and category-specific information. Enter invoice, warranty, and network details where relevant, then attach authorized files. Validate company and site membership, asset fields and attachments on the server. Create a unique asset tag and history entry with the asset. Generate a QR label that points to the authenticated record. Provide a printable label and refresh the scoped dashboard. Employee selection, if present during registration, starts the assignment workflow.
 
 ### 4. Assign and return assets
 
@@ -243,8 +243,8 @@ Administrators manage published field definitions by category. Definitions use s
 ## 5. Access and data boundaries
 
 - **Super Admin** manages system settings, tenants, roles and backup.
-- **IT Admin** manages scoped inventory, network, service, maintenance and eligible procurement. Administration and backups require explicit grants.
-- **Asset Manager** manages scoped inventory, procurement, and assigned operational workflows. Infrastructure and network default to read access. Report access is granted explicitly.
+- **IT Admin** manages scoped inventory, network, service, maintenance and employee equipment fulfilment. Administration and backups require explicit grants.
+- **Asset Manager** manages scoped inventory and assigned operational workflows. Infrastructure and network default to read access. Report access is granted explicitly.
 - **Employee** sees their own dashboard, assigned assets, tickets and requests within their scope.
 - Approval and restore are separate permissions. Audit every approval, manual correction, restore, role change and administrative integration action.
 - Resolve tenant membership on the API for every request. Never accept a browser-provided organization as proof of membership. Apply the same rules to jobs, events, import, and exports.
@@ -255,7 +255,7 @@ Clients use a responsive Next.js and MUI X frontend through Nginx. NestJS and Fa
 
 1. **Core** — Existing branding, authentication and scoped inventory plus real navigation, company structure, category-driven registration, dashboard data, checkout and history.
 2. **Infrastructure** — Infrastructure inventory, source-of-record IPAM, VLAN and CIDR utilities, software licenses, accessories, consumables and components.
-3. **Business operations** — Procurement, maintenance, warranty and AMC, service desk, approvals and physical audits.
+3. **Business operations** — Invoice records, maintenance, warranty and AMC, service desk, approvals and physical audits.
 4. **Enterprise** — Reporting and export, managed agent enrollment and health, SSO, notifications, attachments, backup and restore, optional activation and updates.
 5. **Production readiness** — Data migration and reconciliation, security and access testing, integration tests, approved staging, hardened Docker deployment and operator documentation.
 

@@ -1,14 +1,14 @@
 export type Readiness = 'Planned' | 'In Development' | 'Testing' | 'Functional' | 'Verified';
-type Permission = 'dashboard.read' | 'assets.read' | 'assets.write' | 'audits.manage' | 'features.read';
-export type Screen = 'dashboard' | 'assets' | 'audit' | 'status';
+type Permission = 'dashboard.read' | 'assets.read' | 'assets.write' | 'audits.manage' | 'features.read' | 'equipment.request' | 'equipment.manage' | 'invoices.manage';
+export type Screen = 'dashboard' | 'assets' | 'audit' | 'status' | 'equipment' | 'employees' | 'invoices';
 const groups = [
   { id: 'dashboard', label: "Dashboard", icon: 'LayoutDashboard', children: ["Executive Overview","Asset Analytics","Financial Overview","Infrastructure Overview","Alerts & Activities"] },
-  { id: 'assets', label: "Asset Management", icon: 'Monitor', children: ["All Assets","Add Asset","Asset Models","Asset Check-in","Asset Check-out","Asset Transfer","Asset History","Retired Assets","Archived Assets"] },
+  { id: 'assets', label: "Asset Management", icon: 'Monitor', children: ["All Assets","Add Asset","Asset Models","Laptop Issue","Laptop Return","Laptop Replacement","Asset Transfer","Asset History","Retired Assets","Archived Assets"] },
   { id: 'infrastructure', label: "IT Infrastructure", icon: 'Server', children: ["Infrastructure Inventory","Servers","Virtual Machines","Storage","Firewalls","Switches","Routers","Wireless Devices","Endpoints","Cloud Resources","Asset Relationships","Infrastructure Models"] },
   { id: 'network', label: "Network Management", icon: 'Network', children: ["Subnets & CIDR","IP Allocations","MAC Inventory & Bindings","VLANs","Duplicate Addresses","Network Topology","Managed Network Integrations"] },
   { id: 'software', label: "Software & Licenses", icon: 'FileKey', children: ["Software Catalog","License Inventory","License Allocations","License Compliance","Renewals","Software Vendors"] },
   { id: 'inventory', label: "Inventory Management", icon: 'Boxes', children: ["Stock Overview","Accessories","Consumables","Components","Stock Movements","Reorder Alerts"] },
-  { id: 'procurement', label: "Procurement", icon: 'ShoppingCart', children: ["Purchase Requests","Purchase Orders","Goods Receipts","Suppliers","Invoices","Budgets","Purchase History"] },
+  { id: 'invoices', label: "Invoice Management", icon: 'FileKey', children: ["Invoice Dashboard","All Invoices","Add Invoice","Suppliers","Asset Invoice Mapping","Invoice Documents","Invoice Reports"] },
   { id: 'organization', label: "People & Organization", icon: 'Users', children: ["Customers","Companies","Sites","Locations","Departments","Employees","Teams","Cost Centers","Organization Directory"] },
   { id: 'maintenance', label: "Maintenance", icon: 'Wrench', children: ["Maintenance Calendar","Work Orders","Preventive Maintenance","Corrective Maintenance","Warranties","AMC Contracts","Service History"] },
   { id: 'service-desk', label: "Service Desk", icon: 'Headset', children: ["My Tickets","All Tickets","Create Ticket","Support Queues","SLA Policies","Escalations","Ticket Reports"] },
@@ -31,10 +31,16 @@ const slug = (label: string) => label.toLowerCase().replaceAll('&', 'and').repla
 
 function capability(group: string, label: string): Pick<Menu, 'screen' | 'permission'> {
   if (group === 'dashboard' && label === 'Executive Overview') return { screen: 'dashboard', permission: 'dashboard.read' };
+  if (group === 'invoices' && ['Invoice Dashboard', 'All Invoices', 'Add Invoice', 'Asset Invoice Mapping'].includes(label)) return { screen: 'invoices', permission: 'invoices.manage' };
+  if (group === 'organization' && label === 'Employees') return { screen: 'employees', permission: 'equipment.manage' };
+  if ((group === 'approvals' && !['Workflow Rules', 'Delegations'].includes(label)) ||
+      (group === 'assets' && ['Laptop Issue', 'Laptop Return', 'Laptop Replacement'].includes(label))) {
+    return { screen: 'equipment', permission: 'equipment.request' };
+  }
   if (group === 'audits') return { screen: 'audit', permission: 'audits.manage' };
   if (group === 'assets') {
     if (['All Assets', 'Asset History', 'Retired Assets'].includes(label)) return { screen: 'assets', permission: 'assets.read' };
-    if (['Add Asset', 'Asset Check-in', 'Asset Check-out'].includes(label)) return { screen: 'assets', permission: 'assets.write' };
+    if (['Add Asset'].includes(label)) return { screen: 'assets', permission: 'assets.write' };
   }
   return { screen: 'status', permission: 'features.read' };
 }

@@ -12,8 +12,9 @@ The application uses the workspace at / for the listed implemented views. Planne
 | Asset Management | All Assets | / → Assets | /assets; /assets/:id/history; /assets/:id/transition | assets; assethistories | Scoped user; admin for writes | Partial | Existing inventory workflow; dedicated routes or full specification pending |
 | Asset Management | Add Asset | / → Assets | /assets; /assets/:id/history; /assets/:id/transition | assets; assethistories | Scoped user; admin for writes | Partial | Existing inventory workflow; dedicated routes or full specification pending |
 | Asset Management | Asset Models | — | — | — | — | Planned | Pending implementation |
-| Asset Management | Asset Check-in | / → Assets | /assets; /assets/:id/history; /assets/:id/transition | assets; assethistories | Scoped user; admin for writes | Partial | Existing inventory workflow; dedicated routes or full specification pending |
-| Asset Management | Asset Check-out | / → Assets | /assets; /assets/:id/history; /assets/:id/transition | assets; assethistories | Scoped user; admin for writes | Partial | Existing inventory workflow; dedicated routes or full specification pending |
+| Asset Management | Laptop Issue | /assets/laptop-issue | /equipment/requests | equipmentrequests, assets | equipment.request | Functional | Accessories recorded as a checklist |
+| Asset Management | Laptop Return | /assets/laptop-return | /equipment/requests | equipmentrequests, assets | equipment.request | Functional | Outstanding equipment blocks completion |
+| Asset Management | Laptop Replacement | /assets/laptop-replacement | /equipment/requests | equipmentrequests, assets | equipment.request | Functional | Old and new asset updates commit together |
 | Asset Management | Asset Transfer | — | — | — | — | Planned | Pending implementation |
 | Asset Management | Asset History | / → Assets | /assets; /assets/:id/history; /assets/:id/transition | assets; assethistories | Scoped user; admin for writes | Partial | Existing inventory workflow; dedicated routes or full specification pending |
 | Asset Management | Retired Assets | / → Assets | /assets; /assets/:id/history; /assets/:id/transition | assets; assethistories | Scoped user; admin for writes | Partial | Existing inventory workflow; dedicated routes or full specification pending |
@@ -49,19 +50,19 @@ The application uses the workspace at / for the listed implemented views. Planne
 | Inventory Management | Components | — | — | — | — | Planned | Pending implementation |
 | Inventory Management | Stock Movements | — | — | — | — | Planned | Pending implementation |
 | Inventory Management | Reorder Alerts | — | — | — | — | Planned | Pending implementation |
-| Procurement | Purchase Requests | — | — | — | — | Planned | Pending implementation |
-| Procurement | Purchase Orders | — | — | — | — | Planned | Pending implementation |
-| Procurement | Goods Receipts | — | — | — | — | Planned | Pending implementation |
-| Procurement | Suppliers | — | — | — | — | Planned | Pending implementation |
-| Procurement | Invoices | — | — | — | — | Planned | Pending implementation |
-| Procurement | Budgets | — | — | — | — | Planned | Pending implementation |
-| Procurement | Purchase History | — | — | — | — | Planned | Pending implementation |
+| Invoice Management | Invoice Dashboard | /invoices | GET /invoices | invoices | invoices.manage | Functional | Currency totals within the current register |
+| Invoice Management | All Invoices | /invoices/all-invoices | GET /invoices | invoices | invoices.manage | Functional | Register and filters |
+| Invoice Management | Add Invoice | /invoices/add-invoice | POST /invoices | invoices | invoices.manage | Functional | Tax validation and asset links |
+| Invoice Management | Suppliers | — | — | — | — | Planned | Supplier master records |
+| Invoice Management | Asset Invoice Mapping | /invoices/asset-invoice-mapping | GET/POST /invoices | invoices, assets | invoices.manage | Functional | Links set when registering an invoice |
+| Invoice Management | Invoice Documents | — | — | — | — | Planned | Secure attachment storage |
+| Invoice Management | Invoice Reports | — | — | — | — | Planned | PDF and Excel generation |
 | People & Organization | Customers | — | — | — | — | Planned | Pending implementation |
 | People & Organization | Companies | — | — | — | — | Planned | Pending implementation |
 | People & Organization | Sites | — | — | — | — | Planned | Pending implementation |
 | People & Organization | Locations | — | — | — | — | Planned | Pending implementation |
 | People & Organization | Departments | — | — | — | — | Planned | Pending implementation |
-| People & Organization | Employees | — | — | — | — | Planned | Pending implementation |
+| People & Organization | Employees | /organization/employees | GET/POST /employees | employees | equipment.manage | Partial | Registration and list; profiles and edits pending |
 | People & Organization | Teams | — | — | — | — | Planned | Pending implementation |
 | People & Organization | Cost Centers | — | — | — | — | Planned | Pending implementation |
 | People & Organization | Organization Directory | — | — | — | — | Planned | Pending implementation |
@@ -79,11 +80,11 @@ The application uses the workspace at / for the listed implemented views. Planne
 | Service Desk | SLA Policies | — | — | — | — | Planned | Pending implementation |
 | Service Desk | Escalations | — | — | — | — | Planned | Pending implementation |
 | Service Desk | Ticket Reports | — | — | — | — | Planned | Pending implementation |
-| Requests & Approvals | My Requests | — | — | — | — | Planned | Pending implementation |
-| Requests & Approvals | Create Request | — | — | — | — | Planned | Pending implementation |
-| Requests & Approvals | Pending Approvals | — | — | — | — | Planned | Pending implementation |
-| Requests & Approvals | Approval History | — | — | — | — | Planned | Pending implementation |
-| Requests & Approvals | Rejected Requests | — | — | — | — | Planned | Pending implementation |
+| Requests & Approvals | My Requests | /approvals/my-requests | /equipment/requests | equipmentrequests | equipment.request | Partial | Laptop types only |
+| Requests & Approvals | Create Request | /approvals/create-request | /equipment/requests | equipmentrequests | equipment.request | Partial | Laptop types only |
+| Requests & Approvals | Pending Approvals | /approvals/pending-approvals | /equipment/requests | equipmentrequests | equipment.request | Partial | Laptop types only |
+| Requests & Approvals | Approval History | /approvals/approval-history | /equipment/requests | equipmentrequests | equipment.request | Partial | Laptop types only |
+| Requests & Approvals | Rejected Requests | /approvals/rejected-requests | /equipment/requests | equipmentrequests | equipment.request | Partial | Laptop types only |
 | Requests & Approvals | Workflow Rules | — | — | — | — | Planned | Pending implementation |
 | Requests & Approvals | Delegations | — | — | — | — | Planned | Pending implementation |
 | Asset Audit | Audit Schedules | / → Asset Audit →  | Audit Schedules | GET/POST /audits | audits; asset snapshot | Scoped administrator | Functional | Organization or exact inventory location; up to 500 assets |
