@@ -4,6 +4,7 @@ import {
   Alert, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
   MenuItem, Stack, TextField, ThemeProvider, createTheme,
 } from '@mui/material';
+import Audits from './audits';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 
 const theme = createTheme({ palette: { primary: { main: '#2563eb' }, secondary: { main: '#7c3aed' } },
@@ -104,16 +105,16 @@ export default function Page() {
     </form></main> :
     <div className="workspace">
       <aside className="sidebar"><Brand /><p className="nav-title">Workspace</p>
-        {['Overview', 'Assets'].map(item => <button key={item} className="nav-item"
+        {['Overview', 'Assets', ...(user.role === 'admin' ? ['Asset Audit'] : [])].map(item => <button key={item} className="nav-item"
           aria-current={item === section ? 'page' : undefined} onClick={() => setSection(item)}>{item}</button>)}
       </aside>
       <div className="content"><header className="topbar"><span>IT asset management</span>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><span>{user.email}</span>
           <Button onClick={async () => {
-            try { await api('auth/logout', {}); setUser(null); setError(''); setAssets([]); setCounts([]); }
+            try { await api('auth/logout', {}); setUser(null); setSection('Overview'); setError(''); setAssets([]); setCounts([]); }
             catch (cause) { setError(cause instanceof Error ? cause.message : 'Sign out failed.'); }
           }}>Sign out</Button></Stack></header>
-        <main className="main"><div className="intro"><div><h1>{section}</h1>
+        {section === 'Asset Audit' && user.role === 'admin' ? <Audits api={api} email={user.email} /> : <main className="main"><div className="intro"><div><h1>{section}</h1>
           <p>{section === 'Overview' ? 'Track inventory and assignment status.' : 'Register assets and manage their lifecycle.'}</p></div>
           {user.role === 'admin' && <Button variant="contained" onClick={() => { setError(''); setCreating(true); }}>Add asset</Button>}
         </div>
@@ -128,7 +129,7 @@ export default function Page() {
           <div style={{ height: 480 }}><DataGrid rows={visibleAssets} columns={columns} getRowId={row => row._id}
             disableRowSelectionOnClick pageSizeOptions={[10, 25, 50]} initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
             localeText={{ noRowsLabel: 'No assets found' }} sx={{ border: 0 }} /></div>
-        </section></main>
+        </section></main>}
       </div>
       <Dialog open={creating} onClose={() => { if (!busy) setCreating(false); }} fullWidth maxWidth="sm">
         <form onSubmit={event => submit(event, async fields => {

@@ -10,6 +10,8 @@ import mongoose, { Schema } from 'mongoose';
 import { z } from 'zod';
 import { canTransition, statuses } from './lifecycle.js';
 
+import { Audit, auditDetails, changeAudit } from './audit.js';
+
 const org = { type: String, required: true };
 const User = mongoose.model('User', new Schema({
   org, email: { type: String, required: true, unique: true },
@@ -127,6 +129,69 @@ class ApiController {
     return { signedOut: true };
   }
 
+  @Get('audits')
+  async audits(@Headers('cookie') header: string) {
+    const user = await actor(header, true);
+    return Audit.find({ org: user.org }).sort({ createdAt: -1 }).limit(200)
+      .select('name location scheduledFor auditor completedAt').lean();
+  }
+
+  @Post('audits')
+  async scheduleAudit(@Headers('origin') origin: string, @Headers('cookie') header: string, @Body() body: unknown) {
+    enforceOrigin(origin);
+    const user = await actor(header, true);
+    const input = parse(z.strictObject({ name: text, location: text.optional(), scheduledFor: z.iso.date(), auditor: email }), body);
+    if (!await User.exists({ org: user.org, email: input.auditor, role: 'admin' })) {
+      throw new BadRequestException('Choose an administrator in your organization as auditor');
+    }
+    const assets = await Asset.find({
+      org: user.org, ...(input.location ? { location: input.location } : {}),
+      status: mongoose.trusted({ $ne: 'disposed' }),
+    }).sort({ tag: 1 }).limit(501).select('tag name serial location assignee').lean();
+    if (!assets.length) throw new BadRequestException('No assets match the audit scope');
+    if (assets.length > 500) throw new BadRequestException('Narrow the audit location to 500 assets or fewer');
+    const rows = assets.map(({ _id, ...asset }) => ({ asset: _id, ...asset }));
+    const audit = await Audit.create({ org: user.org, ...input, rows, createdBy: user.email });
+    return { _id: audit._id };
+  }
+
+  @Get('audits/:id')
+  async audit(@Headers('cookie') header: string, @Param('id') id: string) {
+    const user = await actor(header, true);
+    return auditDetails(user.org, id);
+  }
+
+  @Post('audits/:id/finding')
+  async auditFinding(@Headers('origin') origin: string, @Headers('cookie') header: string,
+                     @Param('id') id: string, @Body() body: unknown) {
+    enforceOrigin(origin);
+    const user = await actor(header, true);
+    const finding = parse(z.strictObject({
+      tag: text, result: z.enum(['verified', 'missing', 'mismatch']), condition: text.optional(),
+      observedSerial: text.optional(), observedLocation: text.optional(), observedAssignee: email.optional(), note: text.optional(),
+    }), body);
+    if ((finding.result !== 'verified' && !finding.note) || (finding.result !== 'missing' && !finding.condition)) {
+      throw new BadRequestException('Record condition for found assets and a note for discrepancies');
+    }
+    return changeAudit(user.org, id, user.email, { finding });
+  }
+
+  @Post('audits/:id/correction')
+  async auditCorrection(@Headers('origin') origin: string, @Headers('cookie') header: string,
+                        @Param('id') id: string, @Body() body: unknown) {
+    enforceOrigin(origin);
+    const user = await actor(header, true);
+    const input = parse(z.strictObject({ tag: text, correction: text }), body);
+    return changeAudit(user.org, id, user.email, input);
+  }
+
+  @Post('audits/:id/complete')
+  async completeAudit(@Headers('origin') origin: string, @Headers('cookie') header: string, @Param('id') id: string) {
+    enforceOrigin(origin);
+    const user = await actor(header, true);
+    return changeAudit(user.org, id, user.email, { complete: true });
+  }
+
   @Get('assets')
   async assets(@Headers('cookie') header?: string) {
     const user = await actor(header);
@@ -208,7 +273,7 @@ class ApplicationModule {}
 async function main() {
   if (!process.env.MONGODB_URI || !process.env.APP_ORIGIN) throw new Error('MONGODB_URI and APP_ORIGIN are required');
   await mongoose.connect(process.env.MONGODB_URI, { sanitizeFilter: true });
-  await Promise.all([User.init(), Session.init(), Asset.init(), History.init(), Counter.init()]);
+  await Promise.all([User.init(), Session.init(), Asset.init(), History.init(), Counter.init(), Audit.init()]);
   if (process.argv.includes('--create-admin')) {
     const input = parse(z.strictObject({ email, password: z.string().min(14).max(256), org: text }), {
       email: process.env.BOOTSTRAP_EMAIL, password: process.env.BOOTSTRAP_PASSWORD, org: process.env.BOOTSTRAP_ORG,

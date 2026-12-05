@@ -5,3 +5,7 @@ Use pnpm typecheck, pnpm test and pnpm build. The lifecycle unit test covers ass
 ## Validation on 5 December 2026
 
 Frontend and backend production builds, TypeScript checks, the lifecycle unit test and pnpm dependency audit passed. Node.js 26 Docker images built and Compose started on loopback. The MongoDB integration test passed for authenticated asset registration, origin checks, cross-organization isolation, concurrent checkout, dashboard totals, audit history, sign-out and the web entry page.
+
+## Physical Asset Audit validation
+
+Type checks, production builds and the integration suite passed. The suite covered original findings, concurrent duplicate findings, tenant isolation, separate corrective approval, completion gates and immutable completed audits. Local browser checks covered Overview, Assets, all seven audit tabs, a sample audit through completion, and report CSV download.

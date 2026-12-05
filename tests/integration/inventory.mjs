@@ -7,8 +7,9 @@ const endpoint = origin + '/api/v1/';
 const suffix = randomUUID();
 const firstEmail = 'first-' + suffix + '@example.test';
 const secondEmail = 'second-' + suffix + '@example.test';
+const approverEmail = 'approver-' + suffix + '@example.test';
 const password = randomUUID() + randomUUID();
-for (const [email, org] of [[firstEmail, 'a-' + suffix], [secondEmail, 'b-' + suffix]]) {
+for (const [email, org] of [[firstEmail, 'a-' + suffix], [secondEmail, 'b-' + suffix], [approverEmail, 'a-' + suffix]]) {
   execFileSync('docker', ['compose', 'exec', '-T', '-e', 'BOOTSTRAP_EMAIL',
     '-e', 'BOOTSTRAP_ORG', '-e', 'BOOTSTRAP_PASSWORD', 'api',
     'node', 'apps/api/dist/main.js', '--create-admin'], {
@@ -46,9 +47,33 @@ const history = await (await call('assets/' + id + '/history', { cookie: first }
 assert.deepEqual(history.map(item => item.status), ['assigned', 'available']);
 assert.deepEqual(await (await call('dashboard', { cookie: first })).json(), [{ _id: 'assigned', count: 1 }]);
 assert.deepEqual(await (await call('assets', { cookie: second })).json(), []);
+const scheduled = await call('audits', { cookie: first, body: {
+  name: 'Physical inventory integration', scheduledFor: '2026-12-05', auditor: firstEmail,
+} });
+assert.equal(scheduled.status, 201);
+const { _id: auditId } = await scheduled.json();
+const auditPath = 'audits/' + auditId;
+assert.equal((await call(auditPath, { cookie: second })).status, 404);
+assert.deepEqual(await (await call('audits', { cookie: second })).json(), []);
+assert.equal((await call(auditPath + '/complete', { cookie: first, body: {} })).status, 409);
+const finding = { tag, result: 'mismatch', condition: 'Good', note: 'Unexpected location', observedLocation: 'Lab' };
+const record = () => call(auditPath + '/finding', { cookie: first, body: finding });
+const findings = await Promise.all([record(), record()]);
+assert.deepEqual(findings.map(response => response.status).sort(), [201, 409]);
+const correction = { tag, correction: 'Confirm the location with Facilities' };
+assert.equal((await call(auditPath + '/correction', { cookie: first, body: correction })).status, 409);
+const approver = await login(approverEmail);
+assert.equal((await call(auditPath + '/correction', { cookie: approver, body: correction })).status, 201);
+assert.equal((await call(auditPath + '/complete', { cookie: first, body: {} })).status, 201);
+const completedAudit = await (await call(auditPath, { cookie: first })).json();
+assert.ok(completedAudit.completedAt);
+assert.equal(completedAudit.rows[0].note, finding.note);
+assert.equal(completedAudit.rows[0].correction, correction.correction);
+assert.equal(completedAudit.rows[0].approvedBy, approverEmail);
+assert.equal((await record()).status, 409);
 assert.equal((await call('auth/logout', { body: {}, cookie: first })).status, 201);
 assert.equal((await call('auth/me', { cookie: first })).status, 401);
 const page = await fetch(origin);
 assert.equal(page.status, 200);
 assert.match(await page.text(), /LayaAsset/);
-console.log('Inventory, session, tenant isolation, and concurrent checkout passed.');
+console.log('Inventory, session, tenant isolation, concurrent checkout, and audit approvals passed.');

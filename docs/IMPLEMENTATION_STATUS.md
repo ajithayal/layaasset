@@ -9,8 +9,12 @@
 
 The [functional specification](FUNCTIONAL_SPEC.md) defines the full navigation and phased workflow scope.
 
+- Physical Asset Audit schedules, assigned auditor views, inventory snapshots, findings, separate corrective approval, completion, read-only history, and CSV reports.
+
+See [feature acceptance](FEATURE_ACCEPTANCE.md) for the 132-submenu inventory.
+
 ## Pending
 
-Asset editing and transfer, complete catalog and organization administration, software, accessories and stock, procurement, infrastructure, maintenance, support, approvals, audits, report formats, labels, migration, OIDC, Redis, BullMQ, Socket.IO, notifications, backup and restore, setup wizard, runtime branding settings, and approved staging and production deployment.
+Asset editing and transfer, complete catalog and organization administration, software, accessories and stock, procurement, infrastructure, maintenance, support, approval engine, audit camera scanning and organizational master data, report formats, labels, migration, OIDC, Redis, BullMQ, Socket.IO, notifications, backup and restore, setup wizard, runtime branding settings, and approved staging and production deployment.
 
 Production acceptance is pending.
