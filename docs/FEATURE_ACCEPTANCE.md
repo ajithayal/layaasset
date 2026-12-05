@@ -1,5 +1,7 @@
 # Feature acceptance matrix
 
+See [UI and responsive verification](UI_UX_AUDIT.md) for shared-shell and route audit evidence. Visual verification does not change any feature's readiness.
+
 The application uses the workspace at / for the listed implemented views. Planned entries have no published route or API.
 
 | Menu | Submenu | UI | API | Data | Permission | Status | Validation or known limits |

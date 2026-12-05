@@ -1,7 +1,8 @@
 'use client';
+import { DetailDrawer, Feedback } from './interaction';
 
 import { useEffect, useState } from 'react';
-import { Alert, Button, Chip, MenuItem, Stack, TextField } from '@mui/material';
+import { Alert, Button, Chip, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from '@mui/material';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { ModulePanel, nonempty, readForm, type Api } from './equipment';
 
@@ -35,6 +36,7 @@ export default function Records({ api, label, invoices }: { api: Api; label: str
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState('');
+  const [selected, setSelected] = useState<RecordRow>();
   const [creating, setCreating] = useState(label === 'Add Invoice');
   const endpoint = invoices ? 'invoices' : 'employees';
   const fields = invoices ? invoiceFields : employeeFields;
@@ -53,8 +55,12 @@ export default function Records({ api, label, invoices }: { api: Api; label: str
     { field: 'number', headerName: 'Invoice', minWidth: 125 },
     { field: 'supplier', headerName: 'Supplier', minWidth: 145, flex: 1 },
     { field: 'date', headerName: 'Date', minWidth: 110 },
+    { field: 'company', headerName: 'Company', minWidth: 130 },
+    { field: 'taxable', headerName: 'Taxable amount', minWidth: 145, valueGetter: (_, row) => money(row.taxableMinor, row.currency) },
+    { field: 'tax', headerName: 'Tax', minWidth: 115, valueGetter: (_, row) => money(row.taxMinor, row.currency) },
     { field: 'amount', headerName: 'Total', minWidth: 135, valueGetter: (_, row) => money(row.totalMinor, row.currency) },
     { field: 'assets', headerName: 'Linked assets', minWidth: 175, flex: 1, valueGetter: (_, row) => row.assetIds?.map(x => x.tag).join(', ') },
+    { field: 'detail', headerName: 'Details', width: 95, sortable: false, renderCell: ({ row }) => <Button onClick={() => setSelected(row)}>View</Button> },
   ] : [
     { field: 'employeeId', headerName: 'Employee ID', minWidth: 130 },
     { field: 'name', headerName: 'Employee', minWidth: 145, flex: 1 },
@@ -64,7 +70,7 @@ export default function Records({ api, label, invoices }: { api: Api; label: str
   ];
   return <ModulePanel title={label} description={invoices ? 'Register existing invoices and link inventory records.' : 'Maintain employee identity and reporting relationships.'}>
     <Stack spacing={2}>
-      {error && <Alert severity="error">{error}</Alert>}{notice && <Alert severity="success">{notice}</Alert>}
+      {error && <Alert severity="error">{error}</Alert>}{notice && <Feedback message={notice} />}
       {label === 'Invoice Dashboard' && <div className="cards">
         <div className="card"><span>Invoices</span><strong>{rows.length}</strong></div>
         <div className="card"><span>Linked asset references</span><strong>{rows.reduce((sum, row) => sum + (row.assetIds?.length ?? 0), 0)}</strong></div>
@@ -101,5 +107,14 @@ export default function Records({ api, label, invoices }: { api: Api; label: str
         <DataGrid rows={shown} columns={columns} loading={busy} getRowId={row => row._id} disableRowSelectionOnClick sx={{ border: 0 }} />
       </div></section>
     </Stack>
-  </ModulePanel>;
+    <DetailDrawer open={Boolean(selected)} close={() => setSelected(undefined)} label="Invoice details">
+      {selected && <><DialogTitle>Invoice {selected.number}</DialogTitle><DialogContent>
+        <dl className="detail-facts">{Object.entries({
+          Supplier: selected.supplier, Company: selected.company, Date: selected.date,
+          Taxable: money(selected.taxableMinor, selected.currency), Tax: money(selected.taxMinor, selected.currency),
+          Total: money(selected.totalMinor, selected.currency), Assets: selected.assetIds?.map(asset => asset.tag).join(', '),
+        }).map(([name,value]) => <div key={name}><dt>{name}</dt><dd>{value || '—'}</dd></div>)}</dl>
+        <p className="dashboard-empty">Document uploads are pending secure storage.</p>
+      </DialogContent><DialogActions><Button onClick={() => setSelected(undefined)}>Close</Button></DialogActions></>}
+    </DetailDrawer>  </ModulePanel>;
 }

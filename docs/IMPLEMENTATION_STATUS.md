@@ -24,6 +24,12 @@ See [feature acceptance](FEATURE_ACCEPTANCE.md) for the 132-submenu inventory.
 - Return destinations currently include available, maintenance and retired. Pending inspection is handled as a workflow stage rather than an inventory status.
 - Invoice document upload and PDF/Excel reports, independently managed suppliers, full employee profiles and updates, serialized accessory stock, configurable checklist and approval rules, and the remaining request types are pending.
 
+## Shared interface redesign
+
+- All registered routes share a centralized palette, shell, light/dark/system modes, responsive drawer, common Material UI overrides, and explicit readiness states. Shared motion includes content reveals, contextual drawers, and post-action feedback.
+- Inventory offers card and list views, scoped search, filters, export and detail tabs. Dashboard summaries use the existing asset, equipment-request and invoice APIs. Invoice records and equipment workflows use the same design system, with detail dialogs, progress, comparison and decision history.
+- Company/site/manufacturer filters and detailed replacement hardware fields require data the current APIs do not expose. Employee profiles, stock accounting, secure documents and production notifications remain pending.
+
 ## Pending
 
 Asset editing and transfer, complete catalog and organization administration, software, accessories and stock, infrastructure, maintenance, support, approval engine, audit camera scanning and organizational master data, report formats, labels, migration, OIDC, Redis, BullMQ, Socket.IO, notifications, backup and restore, setup wizard, runtime branding settings, and approved staging and production deployment.
