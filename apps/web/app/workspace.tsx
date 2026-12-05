@@ -1,20 +1,22 @@
 'use client';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  Alert, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Breadcrumbs, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Tooltip,
   MenuItem, Stack, TextField, ThemeProvider, createTheme,
 } from '@mui/material';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { Bell, Moon, Sun } from 'lucide-react';
 import Audits from './audits';
+import { Brand, MobileSidebar, Sidebar, usePreference } from './sidebar';
+import { canVisit, menuForPath, navigation } from './navigation';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 
-const theme = createTheme({ palette: { primary: { main: '#2563eb' }, secondary: { main: '#7c3aed' } },
-  typography: { fontFamily: 'Inter, system-ui, sans-serif', button: { textTransform: 'none', fontWeight: 650 } },
-  shape: { borderRadius: 8 } });
 const transitions: Record<string, string[]> = {
   available: ['assigned', 'maintenance', 'retired'], assigned: ['available', 'maintenance'],
   maintenance: ['available', 'retired'], retired: ['disposed'], disposed: [],
 };
-type User = { email: string; role: string };
+type User = { email: string; role: string; permissions: string[] };
 type Asset = { _id: string; tag: string; name: string; category: string; location?: string; status: string; assignee?: string };
 type Count = { _id: string; count: number };
 type History = { _id: string; previous?: string; status: string; reason: string; actor: string; createdAt: string };
@@ -29,13 +31,26 @@ async function api<T>(path: string, data?: object): Promise<T> {
   return result as T;
 }
 
-function Brand() {
-  return <div className="brand"><img src="/branding/logo-icon.svg" alt="" width="35" height="35" />LayaAsset</div>;
-}
+const loadInventory = () => Promise.all([api<Asset[]>('assets'), api<Count[]>('dashboard')]);
 
-export default function Page() {
+export default function Workspace() {
   const [user, setUser] = useState<User | null>();
-  const [section, setSection] = useState('Overview');
+  const path = usePathname();
+  const menu = menuForPath(path);
+  const group = navigation.find(item => item.id === (menu?.parentId ?? menu?.id));
+  const [mode, setMode] = usePreference('layaasset.theme', 'light', ['light', 'dark'] as const);
+  const [sidebar, setSidebar] = usePreference('layaasset.sidebar', 'expanded', ['expanded', 'compact'] as const);
+  const theme = useMemo(() => createTheme({
+    palette: { mode, primary: { main: '#2563EB' }, secondary: { main: '#7C3AED' },
+      info: { main: '#06B6D4' }, background: { default: mode === 'dark' ? '#0F172A' : '#F8FAFC' } },
+    typography: { fontFamily: 'Inter, system-ui, sans-serif', button: { textTransform: 'none', fontWeight: 650 } },
+    shape: { borderRadius: 8 },
+  }), [mode]);
+  const permission = (key: string) => user?.permissions.includes(key) ?? false;
+  const writable = permission('assets.write');
+  const allowed = Boolean(menu && user && canVisit(menu, user.permissions));
+  const screen = allowed ? menu?.screen : undefined;
+  const section = screen === 'dashboard' ? 'Overview' : menu?.label ?? 'Workspace';
   const [assets, setAssets] = useState<Asset[]>([]);
   const [counts, setCounts] = useState<Count[]>([]);
   const [error, setError] = useState('');
@@ -47,7 +62,7 @@ export default function Page() {
   const [search, setSearch] = useState('');
 
   const refresh = useCallback(async () => {
-    const [nextAssets, nextCounts] = await Promise.all([api<Asset[]>('assets'), api<Count[]>('dashboard')]);
+    const [nextAssets, nextCounts] = await loadInventory();
     setAssets(nextAssets);
     setCounts(nextCounts);
   }, []);
@@ -58,8 +73,13 @@ export default function Page() {
     });
   }, []);
   useEffect(() => {
-    if (user) void refresh().catch(cause => setError(cause.message));
-  }, [user, refresh]);
+    if (!user?.permissions.includes('assets.read') || (screen !== 'assets' && screen !== 'dashboard')) return;
+    let active = true;
+    loadInventory().then(([nextAssets, nextCounts]) => {
+      if (active) { setAssets(nextAssets); setCounts(nextCounts); }
+    }).catch(cause => { if (active) setError(cause.message); });
+    return () => { active = false; };
+  }, [user, screen]);
   useEffect(() => {
     if (!selected) return;
     let active = true;
@@ -90,12 +110,13 @@ export default function Page() {
       <Button size="small" onClick={() => { setHistory(null); setTarget(''); setError(''); setSelected(row); }}>View</Button> },
   ];
   const errorBanner = error && <Alert severity="error">{error}</Alert>;
-  const visibleAssets = assets.filter(asset => [asset.tag, asset.name, asset.category, asset.location]
+  const statusFilter: Record<string, string> = { 'Retired Assets': 'retired', 'Asset Check-in': 'assigned', 'Asset Check-out': 'available' };
+  const visibleAssets = assets.filter(asset => (!statusFilter[section] || asset.status === statusFilter[section]) && [asset.tag, asset.name, asset.category, asset.location]
     .some(value => value?.toLowerCase().includes(search.trim().toLowerCase())));
 
   return <ThemeProvider theme={theme}>{user === undefined ?
-    <div className="login-page"><CircularProgress aria-label="Loading LayaAsset" /></div> : !user ?
-    <main className="login-page"><form className="login panel" onSubmit={event => submit(event, async fields => {
+    <div className="login-page" data-theme={mode}><CircularProgress aria-label="Loading LayaAsset" /></div> : !user ?
+    <main className="login-page" data-theme={mode}><form className="login panel" onSubmit={event => submit(event, async fields => {
       setUser(await api<User>('auth/login', fields));
     })}>
       <Brand /><h1>Sign in</h1><p>Access your organization’s asset inventory.</p>{errorBanner}
@@ -103,23 +124,41 @@ export default function Page() {
       <TextField autoComplete="current-password" label="Password" name="password" type="password" required />
       <Button variant="contained" type="submit" disabled={busy}>Sign in</Button>
     </form></main> :
-    <div className="workspace">
-      <aside className="sidebar"><Brand /><p className="nav-title">Workspace</p>
-        {['Overview', 'Assets', ...(user.role === 'admin' ? ['Asset Audit'] : [])].map(item => <button key={item} className="nav-item"
-          aria-current={item === section ? 'page' : undefined} onClick={() => setSection(item)}>{item}</button>)}
-      </aside>
-      <div className="content"><header className="topbar"><span>IT asset management</span>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><span>{user.email}</span>
+    <div className={'workspace' + (sidebar === 'compact' ? ' workspace-compact' : '')} data-theme={mode}>
+      <aside className="sidebar"><Sidebar current={menu} permissions={user.permissions} compact={sidebar === 'compact'}
+        toggleCompact={() => setSidebar(sidebar === 'compact' ? 'expanded' : 'compact')} /></aside>
+      <div className="content"><header className="topbar">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <MobileSidebar current={menu} permissions={user.permissions} />
+          <Breadcrumbs aria-label="Breadcrumb">
+            {allowed && group && <Link href={group.path}>{group.label}</Link>}
+            <span>{allowed && menu?.parentId ? menu.label : allowed ? '' : 'Workspace'}</span>
+          </Breadcrumbs>
+        </Stack>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><span className="profile-email">{user.email}</span>
+          {permission('features.read') && <Tooltip title="Notifications · Planned">
+            <IconButton component={Link} href="/notifications" aria-label="Notifications · Planned"><Bell size={19} /></IconButton>
+          </Tooltip>}
+          <Tooltip title={mode === 'dark' ? 'Use light theme' : 'Use dark theme'}>
+            <IconButton aria-label={mode === 'dark' ? 'Use light theme' : 'Use dark theme'}
+              onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}>{mode === 'dark' ? <Sun size={19} /> : <Moon size={19} />}</IconButton>
+          </Tooltip>
           <Button onClick={async () => {
-            try { await api('auth/logout', {}); setUser(null); setSection('Overview'); setError(''); setAssets([]); setCounts([]); }
+            try { await api('auth/logout', {}); setUser(null); setError(''); setAssets([]); setCounts([]); }
             catch (cause) { setError(cause instanceof Error ? cause.message : 'Sign out failed.'); }
           }}>Sign out</Button></Stack></header>
-        {section === 'Asset Audit' && user.role === 'admin' ? <Audits api={api} email={user.email} /> : <main className="main"><div className="intro"><div><h1>{section}</h1>
-          <p>{section === 'Overview' ? 'Track inventory and assignment status.' : 'Register assets and manage their lifecycle.'}</p></div>
-          {user.role === 'admin' && <Button variant="contained" onClick={() => { setError(''); setCreating(true); }}>Add asset</Button>}
+        {error && !screen && errorBanner}
+        {!allowed ? <main className="main"><Alert severity="warning">You do not have permission to open this page.</Alert></main>
+          : screen === 'status' ? <main className="main"><section className="panel audit-panel">
+            <Stack spacing={2}><h1>{menu?.label}</h1><div><Chip label={menu?.status} color="info" variant="outlined" /></div>
+              <p>This workspace is scheduled for a future release.</p></Stack>
+          </section></main>
+          : screen === 'audit' ? <Audits api={api} email={user.email} activeLabel={menu?.parentId ? menu.label : undefined} /> : <main className="main"><div className="intro"><div><h1>{section}</h1>
+          <p>{screen === 'dashboard' ? 'Track inventory and assignment status.' : 'Register assets and manage their lifecycle.'}</p></div>
+          {writable && <Button variant="contained" onClick={() => { setError(''); setCreating(true); }}>Add asset</Button>}
         </div>
         {!creating && !selected && errorBanner}
-        {section === 'Overview' && <section className="cards" aria-label="Inventory totals">
+        {screen === 'dashboard' && <section className="cards" aria-label="Inventory totals">
           {['Total', 'Available', 'Assigned', 'Maintenance', 'Retired'].map(label => <div className="card" key={label}>
             <span>{label}</span><strong>{label === 'Total' ? counts.reduce((sum, item) => sum + item.count, 0) :
               counts.find(item => item._id === label.toLowerCase())?.count ?? 0}</strong></div>)}
@@ -150,7 +189,7 @@ export default function Page() {
           <h2>History</h2>
           {history === null ? <p>Loading history…</p> : history.length === 0 ? <p>No activity recorded.</p> :
             history.map(item => <p key={item._id}>{item.status} · {item.reason} · {item.actor} · {new Date(item.createdAt).toLocaleString()}</p>)}
-          {user.role === 'admin' && transitions[selected.status]?.length > 0 && <>
+          {writable && transitions[selected.status]?.length > 0 && <>
             <TextField select label="New status" value={target} onChange={event => setTarget(event.target.value)}>
               {transitions[selected.status].map(status => <MenuItem key={status} value={status}>{status}</MenuItem>)}
             </TextField>

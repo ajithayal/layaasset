@@ -10,13 +10,14 @@ import mongoose, { Schema } from 'mongoose';
 import { z } from 'zod';
 import { canTransition, statuses } from './lifecycle.js';
 
+import { permissionsFor, roles, type Permission } from './access.js';
 import { Audit, auditDetails, changeAudit } from './audit.js';
 
 const org = { type: String, required: true };
 const User = mongoose.model('User', new Schema({
   org, email: { type: String, required: true, unique: true },
   password: { type: String, required: true, select: false },
-  role: { type: String, enum: ['admin', 'viewer'], required: true },
+  role: { type: String, enum: roles, required: true },
 }));
 const Session = mongoose.model('Session', new Schema({
   digest: { type: String, unique: true, required: true },
@@ -73,13 +74,13 @@ function tokenFrom(header?: string) {
   const value = entry?.slice(cookieName.length + 1);
   return value && /^[a-f0-9]{64}$/.test(value) ? value : undefined;
 }
-async function actor(header?: string, write = false) {
+async function actor(header?: string, permission?: Permission) {
   const token = tokenFrom(header);
   if (!token) throw new UnauthorizedException();
   const session = await Session.findOne({ digest: digest(token), expires: mongoose.trusted({ $gt: new Date() }) });
   const user = session && await User.findById(session.user);
   if (!user) throw new UnauthorizedException();
-  if (write && user.role !== 'admin') throw new ForbiddenException();
+  if (permission && !permissionsFor(user.role).includes(permission)) throw new ForbiddenException();
   return user;
 }
 function enforceOrigin(origin?: string) {
@@ -110,13 +111,13 @@ class ApiController {
     const age = 8 * 60 * 60;
     await Session.create({ digest: digest(token), user: user._id, expires: new Date(Date.now() + age * 1000) });
     reply.header('Set-Cookie', cookie(token, age));
-    return { email: user.email, role: user.role };
+    return { email: user.email, role: user.role, permissions: permissionsFor(user.role) };
   }
 
   @Get('auth/me')
   async me(@Headers('cookie') header?: string) {
     const user = await actor(header);
-    return { email: user.email, role: user.role };
+    return { email: user.email, role: user.role, permissions: permissionsFor(user.role) };
   }
 
   @Post('auth/logout')
@@ -131,7 +132,7 @@ class ApiController {
 
   @Get('audits')
   async audits(@Headers('cookie') header: string) {
-    const user = await actor(header, true);
+    const user = await actor(header, 'audits.manage');
     return Audit.find({ org: user.org }).sort({ createdAt: -1 }).limit(200)
       .select('name location scheduledFor auditor completedAt').lean();
   }
@@ -139,7 +140,7 @@ class ApiController {
   @Post('audits')
   async scheduleAudit(@Headers('origin') origin: string, @Headers('cookie') header: string, @Body() body: unknown) {
     enforceOrigin(origin);
-    const user = await actor(header, true);
+    const user = await actor(header, 'audits.manage');
     const input = parse(z.strictObject({ name: text, location: text.optional(), scheduledFor: z.iso.date(), auditor: email }), body);
     if (!await User.exists({ org: user.org, email: input.auditor, role: 'admin' })) {
       throw new BadRequestException('Choose an administrator in your organization as auditor');
@@ -157,7 +158,7 @@ class ApiController {
 
   @Get('audits/:id')
   async audit(@Headers('cookie') header: string, @Param('id') id: string) {
-    const user = await actor(header, true);
+    const user = await actor(header, 'audits.manage');
     return auditDetails(user.org, id);
   }
 
@@ -165,7 +166,7 @@ class ApiController {
   async auditFinding(@Headers('origin') origin: string, @Headers('cookie') header: string,
                      @Param('id') id: string, @Body() body: unknown) {
     enforceOrigin(origin);
-    const user = await actor(header, true);
+    const user = await actor(header, 'audits.manage');
     const finding = parse(z.strictObject({
       tag: text, result: z.enum(['verified', 'missing', 'mismatch']), condition: text.optional(),
       observedSerial: text.optional(), observedLocation: text.optional(), observedAssignee: email.optional(), note: text.optional(),
@@ -180,7 +181,7 @@ class ApiController {
   async auditCorrection(@Headers('origin') origin: string, @Headers('cookie') header: string,
                         @Param('id') id: string, @Body() body: unknown) {
     enforceOrigin(origin);
-    const user = await actor(header, true);
+    const user = await actor(header, 'audits.manage');
     const input = parse(z.strictObject({ tag: text, correction: text }), body);
     return changeAudit(user.org, id, user.email, input);
   }
@@ -188,20 +189,20 @@ class ApiController {
   @Post('audits/:id/complete')
   async completeAudit(@Headers('origin') origin: string, @Headers('cookie') header: string, @Param('id') id: string) {
     enforceOrigin(origin);
-    const user = await actor(header, true);
+    const user = await actor(header, 'audits.manage');
     return changeAudit(user.org, id, user.email, { complete: true });
   }
 
   @Get('assets')
   async assets(@Headers('cookie') header?: string) {
-    const user = await actor(header);
+    const user = await actor(header, 'assets.read');
     return Asset.find({ org: user.org }).sort({ createdAt: -1 }).limit(500)
       .select('-org -__v').lean();
   }
 
   @Get('dashboard')
   async dashboard(@Headers('cookie') header?: string) {
-    const user = await actor(header);
+    const user = await actor(header, 'dashboard.read');
     return Asset.aggregate([
       { $match: { org: user.org } },
       { $group: { _id: '$status', count: { $sum: 1 } } },
@@ -211,7 +212,7 @@ class ApiController {
   @Post('assets')
   async create(@Headers('origin') origin: string, @Headers('cookie') header: string, @Body() body: unknown) {
     enforceOrigin(origin);
-    const user = await actor(header, true);
+    const user = await actor(header, 'assets.write');
     const input = parse(assetBody, body);
     return mongoose.connection.transaction(async session => {
       const sequence = await Counter.findOneAndUpdate(
@@ -226,7 +227,7 @@ class ApiController {
 
   @Get('assets/:id/history')
   async history(@Headers('cookie') header: string, @Param('id') id: string) {
-    const user = await actor(header);
+    const user = await actor(header, 'assets.read');
     if (!mongoose.isObjectIdOrHexString(id) || !await Asset.exists({ _id: id, org: user.org })) {
       throw new NotFoundException('Asset not found');
     }
@@ -238,7 +239,7 @@ class ApiController {
   async transition(@Headers('origin') origin: string, @Headers('cookie') header: string,
                    @Param('id') id: string, @Body() body: unknown) {
     enforceOrigin(origin);
-    const user = await actor(header, true);
+    const user = await actor(header, 'assets.write');
     const input = parse(transitionBody, body);
     if (!mongoose.isObjectIdOrHexString(id)) throw new NotFoundException('Asset not found');
     if ((input.status === 'assigned') !== Boolean(input.assignee)) {
@@ -274,12 +275,13 @@ async function main() {
   if (!process.env.MONGODB_URI || !process.env.APP_ORIGIN) throw new Error('MONGODB_URI and APP_ORIGIN are required');
   await mongoose.connect(process.env.MONGODB_URI, { sanitizeFilter: true });
   await Promise.all([User.init(), Session.init(), Asset.init(), History.init(), Counter.init(), Audit.init()]);
-  if (process.argv.includes('--create-admin')) {
+  if (process.argv.includes('--create-admin') || process.argv.includes('--create-user')) {
     const input = parse(z.strictObject({ email, password: z.string().min(14).max(256), org: text }), {
       email: process.env.BOOTSTRAP_EMAIL, password: process.env.BOOTSTRAP_PASSWORD, org: process.env.BOOTSTRAP_ORG,
     });
+    const role = process.argv.includes('--create-admin') ? 'admin' : parse(z.enum(roles), process.env.BOOTSTRAP_ROLE);
     const salt = randomBytes(16).toString('hex');
-    await User.create({ email: input.email, org: input.org, role: 'admin',
+    await User.create({ email: input.email, org: input.org, role,
       password: salt + ':' + (await derivePassword(input.password, salt)).toString('hex') });
     await mongoose.disconnect();
     return;

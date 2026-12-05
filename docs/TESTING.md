@@ -9,3 +9,7 @@ Frontend and backend production builds, TypeScript checks, the lifecycle unit te
 ## Physical Asset Audit validation
 
 Type checks, production builds and the integration suite passed. The suite covered original findings, concurrent duplicate findings, tenant isolation, separate corrective approval, completion gates and immutable completed audits. Local browser checks covered Overview, Assets, all seven audit tabs, a sample audit through completion, and report CSV download.
+
+## Enterprise sidebar validation
+
+Frontend lint, type checks, production builds, lifecycle and navigation unit tests, and Docker integration passed. Integration requested all 149 registered menu URLs and confirmed a missing route returned 404. It also verified a read-only session could read scoped inventory and received 403 for asset creation and audits. Desktop and mobile browser checks covered sidebar expansion, compact mode, search, breadcrumbs, readiness, theme switching, audit navigation, and the existing dashboard and inventory. No frontend errors were captured during the browser checks.

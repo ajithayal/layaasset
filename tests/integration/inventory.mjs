@@ -1,3 +1,4 @@
+import { routes } from '../../apps/web/app/navigation.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -8,12 +9,14 @@ const suffix = randomUUID();
 const firstEmail = 'first-' + suffix + '@example.test';
 const secondEmail = 'second-' + suffix + '@example.test';
 const approverEmail = 'approver-' + suffix + '@example.test';
+const viewerEmail = 'viewer-' + suffix + '@example.test';
 const password = randomUUID() + randomUUID();
-for (const [email, org] of [[firstEmail, 'a-' + suffix], [secondEmail, 'b-' + suffix], [approverEmail, 'a-' + suffix]]) {
+for (const [email, org] of [[firstEmail, 'a-' + suffix], [secondEmail, 'b-' + suffix], [approverEmail, 'a-' + suffix], [viewerEmail, 'a-' + suffix]]) {
   execFileSync('docker', ['compose', 'exec', '-T', '-e', 'BOOTSTRAP_EMAIL',
-    '-e', 'BOOTSTRAP_ORG', '-e', 'BOOTSTRAP_PASSWORD', 'api',
-    'node', 'apps/api/dist/main.js', '--create-admin'], {
-      env: { ...process.env, BOOTSTRAP_EMAIL: email, BOOTSTRAP_ORG: org, BOOTSTRAP_PASSWORD: password },
+    '-e', 'BOOTSTRAP_ORG', '-e', 'BOOTSTRAP_PASSWORD', '-e', 'BOOTSTRAP_ROLE', 'api',
+    'node', 'apps/api/dist/main.js', '--create-user'], {
+      env: { ...process.env, BOOTSTRAP_EMAIL: email, BOOTSTRAP_ORG: org, BOOTSTRAP_PASSWORD: password,
+        BOOTSTRAP_ROLE: email === viewerEmail ? 'read-only' : 'admin' },
       stdio: 'inherit',
     });
 }
@@ -73,6 +76,21 @@ assert.equal(completedAudit.rows[0].approvedBy, approverEmail);
 assert.equal((await record()).status, 409);
 assert.equal((await call('auth/logout', { body: {}, cookie: first })).status, 201);
 assert.equal((await call('auth/me', { cookie: first })).status, 401);
+const viewer = await login(viewerEmail);
+const profile = await (await call('auth/me', { cookie: viewer })).json();
+assert.deepEqual(profile.permissions, ['dashboard.read', 'assets.read']);
+assert.equal((await call('assets', { cookie: viewer })).status, 200);
+assert.equal((await call('assets', { cookie: viewer, body })).status, 403);
+assert.equal((await call('audits', { cookie: viewer })).status, 403);
+for (let start = 0; start < routes.length; start += 12) {
+  const statuses = await Promise.all(routes.slice(start, start + 12).map(async route => {
+    const response = await fetch(origin + route.path);
+    await response.text();
+    return [route.path, response.status];
+  }));
+  for (const [path, status] of statuses) assert.equal(status, 200, path);
+}
+assert.equal((await fetch(origin + '/unknown-navigation-test')).status, 404);
 const page = await fetch(origin);
 assert.equal(page.status, 200);
 assert.match(await page.text(), /LayaAsset/);

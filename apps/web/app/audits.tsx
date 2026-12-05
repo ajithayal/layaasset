@@ -1,5 +1,6 @@
 'use client';
 
+import { navigation } from './navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Alert, Button, Chip, CircularProgress, MenuItem, Stack, Tab, Tabs, TextField } from '@mui/material';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
@@ -38,9 +39,13 @@ function exportAudit(audit: Audit) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function Audits({ api, email }: { api: Api; email: string }) {
+export default function Audits({ api, email, activeLabel }: { api: Api; email: string; activeLabel?: string }) {
   const [items, setItems] = useState<Summary[]>([]);
-  const [view, setView] = useState<View>('Audit Schedules');
+  const view = views.find(item => item === activeLabel) ?? 'Audit Schedules';
+  function setView(next: View) {
+    const menu = navigation.find(group => group.id === 'audits')?.children.find(item => item.label === next);
+    if (menu) window.history.replaceState(null, '', menu.path);
+  }
   const [audit, setAudit] = useState<Audit>();
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
