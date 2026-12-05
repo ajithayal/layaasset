@@ -1,7 +1,8 @@
 'use client';
+import { Feedback } from './interaction';
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Alert, Button, Chip, CircularProgress, FormControlLabel, Checkbox, MenuItem, Stack, TextField } from '@mui/material';
+import { Alert, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Checkbox, MenuItem, Stack, TextField } from '@mui/material';
 
 export type Api = <T>(path: string, data?: object) => Promise<T>;
 type Request = {
@@ -20,6 +21,27 @@ const stageLabel: Record<string, string> = {
 const closed = ['completed', 'rejected', 'cancelled', 'changes-requested'];
 const kindLabel: Record<string, string> = { issue: 'Laptop issue', return: 'Laptop return', replacement: 'Laptop replacement' };
 
+const stepByStage: Record<string, number> = {
+  manager: 1, it: 2, approved: 3, 'awaiting-inventory': 3, reserved: 4, 'old-return': 5, acknowledgement: 6, completed: 7,
+};
+
+function WorkflowProgress({ record }: { record: Request }) {
+  const steps = ['Request', 'Manager approval', 'IT approval', ...(record.kind === 'return' ? [] : ['Reservation']),
+    record.kind === 'return' ? 'Return inspection' : 'Preparation', record.kind === 'issue' ? 'Handover' : 'Return',
+    'Employee acknowledgement', 'Completed'];
+  const stage = stepByStage[record.stage];
+  const inspection = record.kind === 'return' && stage >= 3;
+  const index = inspection ? Math.max(3, stage - 1) : stage;
+  const responsible = record.stage === 'manager' ? record.manager : record.stage === 'acknowledgement' ? record.employee :
+    stage >= 2 && stage < 7 ? 'IT administration' : null;
+  return <>
+    <ol className="workflow-stepper" aria-label="Equipment workflow progress">
+      {steps.map((step, position) => <li key={step} aria-current={index === position ? 'step' : undefined}
+        data-done={position < index || (record.stage === 'completed' && position === index)}>{step}</li>)}
+    </ol>
+    {responsible && <p className="muted">Next action · {responsible}</p>}
+  </>;
+}
 export function readForm(event: FormEvent<HTMLFormElement>) {
   event.preventDefault();
   return new FormData(event.currentTarget);
@@ -39,6 +61,7 @@ export default function Equipment({ api, email, manage, label }: { api: Api; ema
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [confirmation, setConfirmation] = useState<'acknowledge' | 'cancel'>();
   useEffect(() => {
     let active = true;
     api<Payload>('equipment/requests').then(value => { if (active) setPayload(value); })
@@ -71,7 +94,7 @@ export default function Equipment({ api, email, manage, label }: { api: Api; ema
   return <ModulePanel title={label} description="Track requests, approvals, preparation, and employee acknowledgement.">
     <Stack spacing={2}>
       {error && <Alert severity="error">{error}</Alert>}
-      {notice && <Alert severity="success">{notice}</Alert>}
+      {notice && <Feedback message={notice} />}
       {!payload && !error && <CircularProgress size={24} aria-label="Loading equipment requests" />}
       {showCreate && <form className="panel audit-panel" onSubmit={event => {
         const form = readForm(event);
@@ -103,8 +126,13 @@ export default function Equipment({ api, email, manage, label }: { api: Api; ema
       </Stack></section>
       {record && <section className="panel audit-panel"><Stack spacing={2} key={record._id + record.stage}>
         <h2>{kindLabel[record.kind]} · {record.employee}</h2>
-        <div><Chip label={stageLabel[record.stage]} /></div><p>{record.reason}</p>
-        <p>Previous laptop {record.previousTag || '—'} · Reserved laptop {record.reservedTag || '—'}</p>
+        <div><Chip label={stageLabel[record.stage]} color={record.stage === 'completed' ? 'success' : record.stage === 'rejected' ? 'error' : 'info'} variant="outlined" /></div><p>{record.reason}</p><WorkflowProgress record={record} />
+                <div className="workflow-comparison">
+          <div className="comparison-card"><h3>Previous laptop</h3><p>{record.previousTag || 'No previous asset recorded'}</p>
+            <p className="muted">Returned accessories · {record.returned.join(', ') || 'None recorded'}</p></div>
+          <div className="comparison-card"><h3>{record.kind === 'replacement' ? 'Replacement laptop' : 'Reserved laptop'}</h3>
+            <p>{record.reservedTag || 'No reservation recorded'}</p><p className="muted">Issued accessories · {record.issued.join(', ') || 'None recorded'}</p></div>
+        </div>
         {allowDecision && <form onSubmit={event => {
           const form = readForm(event);
           action({ action: form.get('decision'), note: form.get('note') });
@@ -149,15 +177,25 @@ export default function Equipment({ api, email, manage, label }: { api: Api; ema
             <Button variant="contained" type="submit" disabled={busy}>Record inspection</Button>
           </Stack></form>}
         {record.stage === 'acknowledgement' && record.employee === email && <Button variant="contained"
-          onClick={() => action({ action: 'acknowledge' }, 'Acknowledged and inventory updated.')} disabled={busy}>Acknowledge equipment</Button>}
+          onClick={() => setConfirmation('acknowledge')} disabled={busy}>Acknowledge equipment</Button>}
         {inQueue(record) && (manage || record.employee === email || record.creator === email) &&
-          <Button onClick={() => action({ action: 'cancel' })} disabled={busy}>Cancel request</Button>}
+          <Button onClick={() => setConfirmation('cancel')} disabled={busy}>Cancel request</Button>}
         <p>Requested: {record.requested.join(', ') || 'None'} · Issued: {record.issued.join(', ') || 'None'} · Returned: {record.returned.join(', ') || 'None'}</p>
         {record.acknowledgedAt && <><p>LayaAsset document {record._id} · Version {record.documentVersion} · {new Date(record.acknowledgedAt).toLocaleString()}</p>
           <Button onClick={() => window.print()}>Print equipment record</Button></>}
-        <h2>History</h2>{record.events.map((event, index) =>
-          <p key={index}>{stageLabel[event.stage]} · {event.actor} · {new Date(event.at).toLocaleString()}{event.note ? ' · ' + event.note : ''}</p>)}
+        <h2>Approval and activity history</h2><ul className="timeline">{record.events.map((event, index) =>
+          <li key={index}><strong>{stageLabel[event.stage]}</strong><time dateTime={event.at}>{event.actor} · {new Date(event.at).toLocaleString()}</time>{event.note && <p>{event.note}</p>}</li>)}</ul>
       </Stack></section>}
     </Stack>
-  </ModulePanel>;
+    <Dialog open={Boolean(confirmation)} onClose={() => setConfirmation(undefined)} fullWidth maxWidth="xs">
+      <DialogTitle>{confirmation === 'acknowledge' ? 'Confirm equipment acknowledgement' : 'Cancel equipment request?'}</DialogTitle>
+      <DialogContent>{confirmation === 'acknowledge'
+        ? 'Confirm that the equipment issue or return was completed. Your acknowledgement updates inventory.'
+        : 'The request will close and any reserved laptop will become available.'}</DialogContent>
+      <DialogActions><Button onClick={() => setConfirmation(undefined)}>Go back</Button>
+        <Button variant="contained" onClick={() => {
+          if (confirmation) action({ action: confirmation }, confirmation === 'acknowledge' ? 'Acknowledged and inventory updated.' : 'Request cancelled.');
+          setConfirmation(undefined);
+        }}>Confirm</Button></DialogActions>
+    </Dialog>  </ModulePanel>;
 }

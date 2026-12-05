@@ -17,3 +17,7 @@ Frontend lint, type checks, production builds, lifecycle and navigation unit tes
 ## Employee equipment and invoice validation
 
 The isolated Compose project passed production builds, lint, type checks and automated tests. The integration suite verified both approval stages, rejection of self-approval and premature reservations, inventory waiting, preparation validation, employee-only acknowledgement, replacement and return, outstanding accessory checks, tenant isolation, invoice tax totals and asset links. All 150 menu URLs were checked. The browser saved a test invoice, verified its calculated total and opened Laptop Replacement.
+
+## Application redesign validation
+
+Lint, TypeScript checks, frontend production Docker build, API TypeScript build and unit tests passed. The isolated deployment retained its database. The final Playwright sweep passed 150 menu URLs in both themes at seven widths. Interactive smoke covered catalog views, global search, detail drawer history, equipment progress, add-asset confirmation and reduced motion. The MongoDB integration suite passed after deployment.
