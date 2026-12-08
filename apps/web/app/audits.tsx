@@ -1,4 +1,5 @@
 'use client';
+import { Feedback } from './interaction';
 
 import { navigation } from './navigation';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -107,7 +108,7 @@ export default function Audits({ api, email, activeLabel }: { api: Api; email: s
       {views.map(name => <Tab key={name} value={name} label={name} />)}
     </Tabs>
     {error && <Alert severity="error">{error}</Alert>}
-    {notice && <Alert severity="success">{notice}</Alert>}
+    {notice && <Feedback message={notice} />}
     {busy && <CircularProgress size={24} aria-label="Loading audit" />}
     {creating ? <form className="panel audit-panel" onSubmit={event => submit(event, async data => {
       const created = await api<{ _id: string }>('audits', data); await refresh(); await open(created._id); setCreating(false);

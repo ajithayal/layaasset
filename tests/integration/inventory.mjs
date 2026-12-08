@@ -1,3 +1,4 @@
+import { modulePages } from '../../apps/api/src/module-registry.ts';
 import { routes } from '../../apps/web/app/navigation.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -149,6 +150,41 @@ assert.equal(employeeRequests.requests.length, 3);
 assert.ok(employeeRequests.requests.every(request => request.stage === 'completed' && request.documentVersion === 1));
 const assetsAfterReturn = await (await call('assets', { cookie: first })).json();
 assert.ok(assetsAfterReturn.filter(asset => assetTags.includes(asset.tag)).every(asset => asset.status === 'available'));
+const modulesPath = 'modules/';
+const companyPath = modulesPath + 'organization-companies';
+const teamPath = modulesPath + 'organization-teams';
+const company = await call(companyPath, { cookie: approver, body: {
+  action: 'create', values: { reference: 'COMP-' + suffix, name: 'Test company' },
+} });
+assert.equal(company.status, 201);
+const entity = await company.json();
+const fetchCompanies = async suffix => (await (await call(companyPath + (suffix ?? ''), { cookie: approver })).json());
+const initiallySaved = (await fetchCompanies()).records[0];
+assert.equal(initiallySaved.values.type, 'Company');
+assert.equal(initiallySaved.values.name, 'Test company');
+assert.equal((await call(teamPath, { cookie: approver, body: { action: 'archive', id: entity._id, revision: 0 } })).status, 404);
+assert.equal((await call(companyPath, { cookie: second, body: { action: 'archive', id: entity._id, revision: 0 } })).status, 404);
+assert.equal((await call(companyPath, { cookie: viewer })).status, 403);
+assert.equal((await call(companyPath, { cookie: approver, body: { action: 'update', id: entity._id, revision: 0,
+  values: { reference: 'COMP-' + suffix, name: 'Renamed company' } } })).status, 201);
+assert.equal((await call(companyPath, { cookie: approver, body: { action: 'archive', id: entity._id, revision: 0 } })).status, 409);
+assert.equal((await call(companyPath, { cookie: approver, body: { action: 'archive', id: entity._id, revision: 1 } })).status, 201);
+assert.equal((await fetchCompanies()).total, 0);
+assert.equal((await fetchCompanies('?archived=1')).records[0].values.name, 'Renamed company');
+assert.equal((await call(companyPath, { cookie: approver, body: { action: 'restore', id: entity._id, revision: 2 } })).status, 201);
+assert.equal((await fetchCompanies()).total, 1);
+const warranty = await call(modulesPath + 'maintenance-warranties', { cookie: approver, body: {
+  action: 'create', values: { reference: 'QA-WARR', assetTag: 'NO-SUCH-ASSET' },
+} });
+assert.equal(warranty.status, 400);
+const log = await (await call(modulesPath + 'administration-security-audit-log', { cookie: approver })).json();
+assert.deepEqual(new Set(log.records.map(row => row.values.action)), new Set(['create', 'update', 'archive', 'restore']));
+for (const id of Object.keys(modulePages)) {
+  const response = await call(modulesPath + id, { cookie: approver });
+  assert.equal(response.status, 200, id);
+  const data = await response.json();
+  assert.ok(['register', 'live', 'pending'].includes(data.kind), id);
+}
 for (let start = 0; start < routes.length; start += 12) {
   const statuses = await Promise.all(routes.slice(start, start + 12).map(async route => {
     const response = await fetch(origin + route.path);
@@ -163,4 +199,4 @@ assert.equal((await call('auth/me', { cookie: first })).status, 401);
 const page = await fetch(origin);
 assert.equal(page.status, 200);
 assert.match(await page.text(), /LayaAsset/);
-console.log('Inventory, session, tenant isolation, concurrent checkout, audit approvals, employee issue/replacement/return, and invoice registration passed.');
+console.log('Inventory, session, tenant isolation, concurrent checkout, audit approvals, employee issue/replacement/return, invoice registration, scoped module registers, and all module views passed.');
