@@ -1,7 +1,7 @@
 'use client';
 import { Feedback } from './interaction';
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Alert, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Checkbox, MenuItem, Stack, TextField } from '@mui/material';
 
 export type Api = <T>(path: string, data?: object) => Promise<T>;
@@ -50,11 +50,15 @@ export function nonempty(form: FormData): Record<string, string> {
   return Object.fromEntries(Array.from(form.entries(), ([key, value]) => [key, String(value).trim()]).filter(([, value]) => value));
 }
 
+export const EmbeddedPanel = createContext(false);
 export function ModulePanel({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  return <main className="main"><div className="intro"><div><h1>{title}</h1><p>{description}</p></div></div>{children}</main>;
+  const embedded = useContext(EmbeddedPanel);
+  const Container = embedded ? 'section' : 'main';
+  const Heading = embedded ? 'h2' : 'h1';
+  return <Container className="main"><div className="intro"><div><Heading>{title}</Heading><p>{description}</p></div></div>{children}</Container>;
 }
 
-export default function Equipment({ api, email, manage, label }: { api: Api; email: string; manage: boolean; label: string }) {
+export default function Equipment({ api, email, manage, label, onChange }: { api: Api; email: string; manage: boolean; label: string; onChange?: () => void }) {
   const [payload, setPayload] = useState<Payload>();
   const [selected, setSelected] = useState('');
   const [kind, setKind] = useState(label === 'Laptop Return' ? 'return' : label === 'Laptop Replacement' ? 'replacement' : 'issue');
@@ -70,7 +74,7 @@ export default function Equipment({ api, email, manage, label }: { api: Api; ema
   }, [api]);
   async function run(action: () => Promise<void>, message: string) {
     setBusy(true); setError(''); setNotice('');
-    try { await action(); setPayload(await api<Payload>('equipment/requests')); setNotice(message); }
+    try { await action(); setPayload(await api<Payload>('equipment/requests')); setNotice(message); onChange?.(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Request failed'); }
     finally { setBusy(false); }
   }

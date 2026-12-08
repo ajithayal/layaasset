@@ -28,10 +28,10 @@ try {
   await login.goto('/dashboard');
   await login.getByRole('heading', { name: 'Sign in' }).waitFor();
   await login.screenshot({ path: resolve(output, 'after-login.png') });
-  await login.getByRole('textbox', { name: 'Email address' }).fill(email);
+  await login.getByRole('textbox', { name: 'Username or email' }).fill(email);
   await login.getByRole('textbox', { name: 'Password', exact: true }).fill(password);
   await login.getByRole('button', { name: 'Sign in' }).click();
-  await login.getByRole('heading', { name: 'Overview' }).waitFor();
+  await login.getByRole('heading', { name: 'Dashboard' }).waitFor();
   const storageState = await setup.storageState();
   await setup.close();
   async function worker() {
@@ -58,7 +58,7 @@ try {
         assert.equal(await page.locator('main h1').count(), 1);
         assert.equal(await page.getByRole('link', { name: 'Skip to content' }).count(), 1);
         report.accessibility = 'Heading and skip-link checks passed';
-        if (route.status === 'Planned') await page.getByText('This workspace is scheduled for a future release.', { exact: true }).waitFor();
+        if (route.parentId && route.status === 'Planned') await page.getByText('This workspace is scheduled for a future release.', { exact: true }).waitFor();
         for (const mode of ['light', 'dark']) {
           await page.evaluate(theme => localStorage.setItem('layaasset.theme', theme), mode);
           await page.reload();

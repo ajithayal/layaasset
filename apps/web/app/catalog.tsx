@@ -7,7 +7,7 @@ import { AppWindow, LayoutGrid, List, Monitor, SearchX } from 'lucide-react';
 import { usePreference } from './sidebar';
 
 export type Asset = {
-  _id: string; tag: string; name: string; category: string; location?: string;
+  _id: string; tag: string; name: string; category: string; location?: string; company?: string; site?: string;
   status: string; assignee?: string; serial?: string; reservation?: string;
 };
 export function AssetStatus({ asset }: { asset: Asset }) {

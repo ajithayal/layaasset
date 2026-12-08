@@ -24,23 +24,26 @@ export function useWorkspaceTheme() {
   return { preference, setPreference, mode: preference === 'system' ? (systemDark ? 'dark' : 'light') : preference } as const;
 }
 
-export function WorkspaceControls({ email, permissions, authTheme, logout, api, openAsset }: {
-  email: string; permissions: string[]; authTheme: ReturnType<typeof useWorkspaceTheme>;
+export function WorkspaceControls({ email, role, permissions, authTheme, logout, api, openAsset }: {
+  email: string; role: string; permissions: string[]; authTheme: ReturnType<typeof useWorkspaceTheme>;
   logout: () => Promise<void>; api: Api; openAsset: (asset: Asset) => void;
 }) {
+  const [profileOpen, setProfileOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement>();
   const [profile, setProfile] = useState<HTMLElement>();
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [people,setPeople] = useState<{_id:string;name:string;email:string}[]>([]);
   const [assets, setAssets] = useState<Asset[]>();
   const [searchError, setSearchError] = useState('');
   const Icon = authTheme.preference === 'system' ? Monitor : authTheme.mode === 'dark' ? Moon : Sun;
   async function showSearch() {
     setSearchOpen(true); setQuery(''); setAssets(undefined); setSearchError('');
-    try { setAssets(await api<Asset[]>('assets')); }
+    try { const [assets, employees] = await Promise.all([api<Asset[]>('assets'), permissions.includes('equipment.manage') ? api<typeof people>('employees') : Promise.resolve([])]); setAssets(assets); setPeople(employees); }
     catch (cause) { setSearchError(cause instanceof Error ? cause.message : 'Unable to search inventory'); }
   }
   const results = query.trim() && assets ? assets.filter(asset => assetMatches(asset, query)).slice(0, 10) : [];
+  const matches = query.trim() ? people.filter(p => (p.name+' '+p.email).toLowerCase().includes(query.trim().toLowerCase())).slice(0,10) : [];
   return <div className="workspace-actions">
     {permissions.includes('assets.read') && <Button variant="outlined" startIcon={<Search size={17} />} aria-label="Search all assets"
       className="global-search" onClick={showSearch}><span>Search assets</span></Button>}
@@ -57,17 +60,18 @@ export function WorkspaceControls({ email, permissions, authTheme, logout, api, 
       onClick={event => setProfile(event.currentTarget)}><Avatar sx={{ width: 31, height: 31, fontSize: 14 }}>{email[0].toUpperCase()}</Avatar>
       <ChevronDown size={15} /></Button></Tooltip>
     <Menu open={Boolean(profile)} anchorEl={profile} onClose={() => setProfile(undefined)}>
-      <MenuItem disabled>{email}</MenuItem>
+      <MenuItem onClick={() => { setProfile(undefined); setProfileOpen(true); }}>Profile</MenuItem>
       <MenuItem onClick={() => { setProfile(undefined); void logout(); }}>Sign out</MenuItem>
     </Menu>
+    <Dialog open={profileOpen} onClose={() => setProfileOpen(false)}><DialogTitle>Account profile</DialogTitle><DialogContent><p>{email}</p><p>Role · {role}</p><Button onClick={() => setProfileOpen(false)}>Close</Button></DialogContent></Dialog>
     <Dialog open={searchOpen} onClose={() => setSearchOpen(false)} maxWidth="sm" fullWidth>
       <DialogTitle>Find an asset</DialogTitle><DialogContent>
         <TextField size="small" fullWidth autoFocus label="Asset name, tag, serial, or employee" value={query}
           onChange={event => setQuery(event.target.value)} />
         {searchError && <Alert severity="error">{searchError}</Alert>}
         {!searchError && !assets ? <p className="dashboard-empty">Loading inventory…</p> : null}
-        {assets && query.trim() && !results.length && <p className="dashboard-empty">No matching assets.</p>}
-        <List>{Array.from(results).map(asset => <ListItemButton key={asset._id} onClick={() => { setSearchOpen(false); openAsset(asset); }}>
+        {assets && query.trim() && !results.length && !matches.length && <p className="dashboard-empty">No matching assets.</p>}
+        <List>{matches.map(p=><ListItemButton key={p._id} component={Link} href={'/employees?q='+encodeURIComponent(p.email)} onClick={()=>setSearchOpen(false)}><ListItemText primary={p.name} secondary={p.email}/></ListItemButton>)}{Array.from(results).map(asset => <ListItemButton key={asset._id} onClick={() => { setSearchOpen(false); openAsset(asset); }}>
           <ListItemText primary={asset.name} secondary={[asset.tag, asset.serial, asset.category].filter(Boolean).join(' · ')} />
         </ListItemButton>)}</List>
       </DialogContent>

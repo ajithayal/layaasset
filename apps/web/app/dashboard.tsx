@@ -10,6 +10,20 @@ export type Count = { _id: string; count: number };
 type Requests = { requests: { _id: string; kind: string; stage: string; events: { _id: string; stage: string; at: string }[] }[] };
 const done = new Set(['completed', 'rejected', 'cancelled']);
 const laptop = /^(laptops?|notebooks?|laptop \/ desktop)$/i;
+function AnimatedTotal({value}: {value: number}) {
+  const [shown, setShown] = useState(value);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const start = performance.now();
+    let frame = requestAnimationFrame(function draw(now) {
+      const progress = Math.min(1, (now-start)/320);
+      setShown(Math.round(value * progress));
+      if (progress < 1) frame = requestAnimationFrame(draw);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <strong aria-label={String(value)}>{shown.toLocaleString()}</strong>;
+}
 export default function Dashboard({ assets, counts, pending, permissions, api }: {
   assets: Asset[]; counts: Count[]; pending: boolean; permissions: string[]; api: Api;
 }) {
@@ -49,7 +63,7 @@ export default function Dashboard({ assets, counts, pending, permissions, api }:
   return <>
     <section className="cards" aria-label="Inventory totals">{metrics.map(({ label, value, icon: Icon }) =>
       <article className="card metric-card" key={label}><div className="metric-icon"><Icon size={20} /></div><span>{label}</span>
-        {pending ? <Skeleton width={53} height={39} /> : <strong>{value.toLocaleString()}</strong>}</article>)}</section>
+        {pending ? <Skeleton width={53} height={39} /> : <AnimatedTotal value={value} key={value}/>}</article>)}</section>
     <div className="dashboard-panels">
       <section className="panel audit-panel"><h2>Assets by category</h2>
         <p className="muted">Based on the loaded inventory records.</p>

@@ -7,88 +7,88 @@ The application uses the workspace at / for the listed implemented views. Planne
 | Menu | Submenu | UI | API | Data | Permission | Status | Validation or known limits |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Dashboard | Executive Overview | / → Overview | GET /dashboard | assets | Signed in | Partial | Status totals available; filters and other widgets pending |
-| Dashboard | Asset Analytics | — | — | — | — | Planned | Pending implementation |
-| Dashboard | Financial Overview | — | — | — | — | Planned | Pending implementation |
-| Dashboard | Infrastructure Overview | — | — | — | — | Planned | Pending implementation |
-| Dashboard | Alerts & Activities | — | — | — | — | Planned | Pending implementation |
+| Dashboard | Asset Analytics | /dashboard/asset-analytics | GET /modules/dashboard-asset-analytics | assets | features.read | In Development | Review and export existing inventory records. |
+| Dashboard | Financial Overview | /dashboard/financial-overview | GET /modules/dashboard-financial-overview | invoices | features.read | In Development | Review recorded invoice totals. Depreciation and generated reports are pending. |
+| Dashboard | Infrastructure Overview | /dashboard/infrastructure-overview | GET /modules/dashboard-infrastructure-overview | infrastructure | features.read | In Development | Review hardware classified in the asset register. |
+| Dashboard | Alerts & Activities | /dashboard/alerts-and-activities | GET /modules/dashboard-alerts-and-activities | history | features.read | In Development | Review recorded asset lifecycle activity. Alert delivery is pending. |
 | Asset Management | All Assets | / → Assets | /assets; /assets/:id/history; /assets/:id/transition | assets; assethistories | Scoped user; admin for writes | Partial | Existing inventory workflow; dedicated routes or full specification pending |
 | Asset Management | Add Asset | / → Assets | /assets; /assets/:id/history; /assets/:id/transition | assets; assethistories | Scoped user; admin for writes | Partial | Existing inventory workflow; dedicated routes or full specification pending |
-| Asset Management | Asset Models | — | — | — | — | Planned | Pending implementation |
+| Asset Management | Asset Models | /assets/asset-models | GET/POST /modules/assets-asset-models | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
 | Asset Management | Laptop Issue | /assets/laptop-issue | /equipment/requests | equipmentrequests, assets | equipment.request | Functional | Accessories recorded as a checklist |
 | Asset Management | Laptop Return | /assets/laptop-return | /equipment/requests | equipmentrequests, assets | equipment.request | Functional | Outstanding equipment blocks completion |
 | Asset Management | Laptop Replacement | /assets/laptop-replacement | /equipment/requests | equipmentrequests, assets | equipment.request | Functional | Old and new asset updates commit together |
-| Asset Management | Asset Transfer | — | — | — | — | Planned | Pending implementation |
+| Asset Management | Asset Transfer | /assets/asset-transfer | GET /modules/assets-asset-transfer | — | features.read | Planned | The authorized transfer transaction is pending. |
 | Asset Management | Asset History | / → Assets | /assets; /assets/:id/history; /assets/:id/transition | assets; assethistories | Scoped user; admin for writes | Partial | Existing inventory workflow; dedicated routes or full specification pending |
 | Asset Management | Retired Assets | / → Assets | /assets; /assets/:id/history; /assets/:id/transition | assets; assethistories | Scoped user; admin for writes | Partial | Existing inventory workflow; dedicated routes or full specification pending |
-| Asset Management | Archived Assets | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Infrastructure Inventory | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Servers | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Virtual Machines | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Storage | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Firewalls | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Switches | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Routers | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Wireless Devices | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Endpoints | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Cloud Resources | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Asset Relationships | — | — | — | — | Planned | Pending implementation |
-| IT Infrastructure | Infrastructure Models | — | — | — | — | Planned | Pending implementation |
-| Network Management | Subnets & CIDR | — | — | — | — | Planned | Pending implementation |
-| Network Management | IP Allocations | — | — | — | — | Planned | Pending implementation |
-| Network Management | MAC Inventory & Bindings | — | — | — | — | Planned | Pending implementation |
-| Network Management | VLANs | — | — | — | — | Planned | Pending implementation |
-| Network Management | Duplicate Addresses | — | — | — | — | Planned | Pending implementation |
-| Network Management | Network Topology | — | — | — | — | Planned | Pending implementation |
-| Network Management | Managed Network Integrations | — | — | — | — | Planned | Pending implementation |
-| Software & Licenses | Software Catalog | — | — | — | — | Planned | Pending implementation |
-| Software & Licenses | License Inventory | — | — | — | — | Planned | Pending implementation |
-| Software & Licenses | License Allocations | — | — | — | — | Planned | Pending implementation |
-| Software & Licenses | License Compliance | — | — | — | — | Planned | Pending implementation |
-| Software & Licenses | Renewals | — | — | — | — | Planned | Pending implementation |
-| Software & Licenses | Software Vendors | — | — | — | — | Planned | Pending implementation |
-| Inventory Management | Stock Overview | — | — | — | — | Planned | Pending implementation |
-| Inventory Management | Accessories | — | — | — | — | Planned | Pending implementation |
-| Inventory Management | Consumables | — | — | — | — | Planned | Pending implementation |
-| Inventory Management | Components | — | — | — | — | Planned | Pending implementation |
-| Inventory Management | Stock Movements | — | — | — | — | Planned | Pending implementation |
-| Inventory Management | Reorder Alerts | — | — | — | — | Planned | Pending implementation |
+| Asset Management | Archived Assets | /assets/archived-assets | GET /modules/assets-archived-assets | — | features.read | Planned | A reversible archive lifecycle action is pending. |
+| IT Infrastructure | Infrastructure Inventory | /infrastructure/infrastructure-inventory | GET /modules/infrastructure-infrastructure-inventory | infrastructure | features.read | In Development | Review hardware classified in the asset register. |
+| IT Infrastructure | Servers | /infrastructure/servers | GET /modules/infrastructure-servers | servers | features.read | In Development | View registered inventory in this infrastructure category. |
+| IT Infrastructure | Virtual Machines | /infrastructure/virtual-machines | GET /modules/infrastructure-virtual-machines | virtual-machines | features.read | In Development | View registered inventory in this infrastructure category. |
+| IT Infrastructure | Storage | /infrastructure/storage | GET /modules/infrastructure-storage | storage | features.read | In Development | View registered inventory in this infrastructure category. |
+| IT Infrastructure | Firewalls | /infrastructure/firewalls | GET /modules/infrastructure-firewalls | firewalls | features.read | In Development | View registered inventory in this infrastructure category. |
+| IT Infrastructure | Switches | /infrastructure/switches | GET /modules/infrastructure-switches | switches | features.read | In Development | View registered inventory in this infrastructure category. |
+| IT Infrastructure | Routers | /infrastructure/routers | GET /modules/infrastructure-routers | routers | features.read | In Development | View registered inventory in this infrastructure category. |
+| IT Infrastructure | Wireless Devices | /infrastructure/wireless-devices | GET /modules/infrastructure-wireless-devices | wireless-devices | features.read | In Development | View registered inventory in this infrastructure category. |
+| IT Infrastructure | Endpoints | /infrastructure/endpoints | GET /modules/infrastructure-endpoints | endpoints | features.read | In Development | View registered inventory in this infrastructure category. |
+| IT Infrastructure | Cloud Resources | /infrastructure/cloud-resources | GET /modules/infrastructure-cloud-resources | cloud-resources | features.read | In Development | View registered inventory in this infrastructure category. |
+| IT Infrastructure | Asset Relationships | /infrastructure/asset-relationships | GET/POST /modules/infrastructure-asset-relationships | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| IT Infrastructure | Infrastructure Models | /infrastructure/infrastructure-models | GET/POST /modules/infrastructure-infrastructure-models | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| Network Management | Subnets & CIDR | /network/subnets-and-cidr | GET/POST /modules/network-subnets-and-cidr | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Network Management | IP Allocations | /network/ip-allocations | GET/POST /modules/network-ip-allocations | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| Network Management | MAC Inventory & Bindings | /network/mac-inventory-and-bindings | GET/POST /modules/network-mac-inventory-and-bindings | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| Network Management | VLANs | /network/vlans | GET/POST /modules/network-vlans | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| Network Management | Duplicate Addresses | /network/duplicate-addresses | GET /modules/network-duplicate-addresses | — | features.read | Planned | Cross-site conflict evaluation is pending. |
+| Network Management | Network Topology | /network/network-topology | GET/POST /modules/network-network-topology | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Network Management | Managed Network Integrations | /network/managed-network-integrations | GET/POST /modules/network-managed-network-integrations | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Software & Licenses | Software Catalog | /software/software-catalog | GET/POST /modules/software-software-catalog | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| Software & Licenses | License Inventory | /software/license-inventory | GET/POST /modules/software-license-inventory | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Software & Licenses | License Allocations | /software/license-allocations | GET /modules/software-license-allocations | — | features.read | Planned | Seat reservation and release are pending. |
+| Software & Licenses | License Compliance | /software/license-compliance | GET /modules/software-license-compliance | licenses | features.read | In Development | Review recorded entitlements. Compliance scoring awaits seat tracking. |
+| Software & Licenses | Renewals | /software/renewals | GET/POST /modules/software-renewals | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Software & Licenses | Software Vendors | /software/software-vendors | GET/POST /modules/software-software-vendors | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| Inventory Management | Stock Overview | /inventory/stock-overview | GET/POST /modules/inventory-stock-overview | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Inventory Management | Accessories | /inventory/accessories | GET/POST /modules/inventory-accessories | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Inventory Management | Consumables | /inventory/consumables | GET/POST /modules/inventory-consumables | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Inventory Management | Components | /inventory/components | GET/POST /modules/inventory-components | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Inventory Management | Stock Movements | /inventory/stock-movements | GET /modules/inventory-stock-movements | — | features.read | Planned | A stock ledger is required. |
+| Inventory Management | Reorder Alerts | /inventory/reorder-alerts | GET /modules/inventory-reorder-alerts | — | features.read | Planned | Reorder evaluation requires verified balances. |
 | Invoice Management | Invoice Dashboard | /invoices | GET /invoices | invoices | invoices.manage | Functional | Currency totals within the current register |
 | Invoice Management | All Invoices | /invoices/all-invoices | GET /invoices | invoices | invoices.manage | Functional | Register and filters |
 | Invoice Management | Add Invoice | /invoices/add-invoice | POST /invoices | invoices | invoices.manage | Functional | Tax validation and asset links |
-| Invoice Management | Suppliers | — | — | — | — | Planned | Supplier master records |
+| Invoice Management | Suppliers | /invoices/suppliers | GET/POST /modules/invoices-suppliers | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
 | Invoice Management | Asset Invoice Mapping | /invoices/asset-invoice-mapping | GET/POST /invoices | invoices, assets | invoices.manage | Functional | Links set when registering an invoice |
-| Invoice Management | Invoice Documents | — | — | — | — | Planned | Secure attachment storage |
-| Invoice Management | Invoice Reports | — | — | — | — | Planned | PDF and Excel generation |
-| People & Organization | Customers | — | — | — | — | Planned | Pending implementation |
-| People & Organization | Companies | — | — | — | — | Planned | Pending implementation |
-| People & Organization | Sites | — | — | — | — | Planned | Pending implementation |
-| People & Organization | Locations | — | — | — | — | Planned | Pending implementation |
-| People & Organization | Departments | — | — | — | — | Planned | Pending implementation |
+| Invoice Management | Invoice Documents | /invoices/invoice-documents | GET /modules/invoices-invoice-documents | — | features.read | Planned | Secure attachment storage and authorization are pending. |
+| Invoice Management | Invoice Reports | /invoices/invoice-reports | GET /modules/invoices-invoice-reports | invoices | features.read | In Development | Review recorded invoice totals. Depreciation and generated reports are pending. |
+| People & Organization | Customers | /organization/customers | GET/POST /modules/organization-customers | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| People & Organization | Companies | /organization/companies | GET/POST /modules/organization-companies | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| People & Organization | Sites | /organization/sites | GET/POST /modules/organization-sites | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| People & Organization | Locations | /organization/locations | GET/POST /modules/organization-locations | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| People & Organization | Departments | /organization/departments | GET/POST /modules/organization-departments | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
 | People & Organization | Employees | /organization/employees | GET/POST /employees | employees | equipment.manage | Partial | Registration and list; profiles and edits pending |
-| People & Organization | Teams | — | — | — | — | Planned | Pending implementation |
-| People & Organization | Cost Centers | — | — | — | — | Planned | Pending implementation |
-| People & Organization | Organization Directory | — | — | — | — | Planned | Pending implementation |
-| Maintenance | Maintenance Calendar | — | — | — | — | Planned | Pending implementation |
-| Maintenance | Work Orders | — | — | — | — | Planned | Pending implementation |
-| Maintenance | Preventive Maintenance | — | — | — | — | Planned | Pending implementation |
-| Maintenance | Corrective Maintenance | — | — | — | — | Planned | Pending implementation |
-| Maintenance | Warranties | — | — | — | — | Planned | Pending implementation |
-| Maintenance | AMC Contracts | — | — | — | — | Planned | Pending implementation |
-| Maintenance | Service History | — | — | — | — | Planned | Pending implementation |
-| Service Desk | My Tickets | — | — | — | — | Planned | Pending implementation |
-| Service Desk | All Tickets | — | — | — | — | Planned | Pending implementation |
-| Service Desk | Create Ticket | — | — | — | — | Planned | Pending implementation |
-| Service Desk | Support Queues | — | — | — | — | Planned | Pending implementation |
-| Service Desk | SLA Policies | — | — | — | — | Planned | Pending implementation |
-| Service Desk | Escalations | — | — | — | — | Planned | Pending implementation |
-| Service Desk | Ticket Reports | — | — | — | — | Planned | Pending implementation |
+| People & Organization | Teams | /organization/teams | GET/POST /modules/organization-teams | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| People & Organization | Cost Centers | /organization/cost-centers | GET/POST /modules/organization-cost-centers | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| People & Organization | Organization Directory | /organization/organization-directory | GET/POST /modules/organization-organization-directory | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| Maintenance | Maintenance Calendar | /maintenance/maintenance-calendar | GET/POST /modules/maintenance-maintenance-calendar | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Maintenance | Work Orders | /maintenance/work-orders | GET/POST /modules/maintenance-work-orders | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Maintenance | Preventive Maintenance | /maintenance/preventive-maintenance | GET/POST /modules/maintenance-preventive-maintenance | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Maintenance | Corrective Maintenance | /maintenance/corrective-maintenance | GET/POST /modules/maintenance-corrective-maintenance | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Maintenance | Warranties | /maintenance/warranties | GET/POST /modules/maintenance-warranties | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| Maintenance | AMC Contracts | /maintenance/amc-contracts | GET/POST /modules/maintenance-amc-contracts | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| Maintenance | Service History | /maintenance/service-history | GET /modules/maintenance-service-history | work | features.read | In Development | Review recorded maintenance work orders. |
+| Service Desk | My Tickets | /service-desk/my-tickets | GET /modules/service-desk-my-tickets | own-tickets | features.read | In Development | Review support records where you are the requester. |
+| Service Desk | All Tickets | /service-desk/all-tickets | GET/POST /modules/service-desk-all-tickets | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Service Desk | Create Ticket | /service-desk/create-ticket | GET/POST /modules/service-desk-create-ticket | modulerecords; modulechanges | features.read | In Development | Record management available; workflow or automation pending |
+| Service Desk | Support Queues | /service-desk/support-queues | GET/POST /modules/service-desk-support-queues | modulerecords; modulechanges | features.read | Functional | Scoped create, view, edit, archive and restore |
+| Service Desk | SLA Policies | /service-desk/sla-policies | GET/POST /modules/service-desk-sla-policies | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Service Desk | Escalations | /service-desk/escalations | GET /modules/service-desk-escalations | — | features.read | Planned | An SLA clock and delivery worker are pending. |
+| Service Desk | Ticket Reports | /service-desk/ticket-reports | GET /modules/service-desk-ticket-reports | tickets | features.read | In Development | Review and export recorded support tickets. |
 | Requests & Approvals | My Requests | /approvals/my-requests | /equipment/requests | equipmentrequests | equipment.request | Partial | Laptop types only |
 | Requests & Approvals | Create Request | /approvals/create-request | /equipment/requests | equipmentrequests | equipment.request | Partial | Laptop types only |
 | Requests & Approvals | Pending Approvals | /approvals/pending-approvals | /equipment/requests | equipmentrequests | equipment.request | Partial | Laptop types only |
 | Requests & Approvals | Approval History | /approvals/approval-history | /equipment/requests | equipmentrequests | equipment.request | Partial | Laptop types only |
 | Requests & Approvals | Rejected Requests | /approvals/rejected-requests | /equipment/requests | equipmentrequests | equipment.request | Partial | Laptop types only |
-| Requests & Approvals | Workflow Rules | — | — | — | — | Planned | Pending implementation |
-| Requests & Approvals | Delegations | — | — | — | — | Planned | Pending implementation |
+| Requests & Approvals | Workflow Rules | /approvals/workflow-rules | GET/POST /modules/approvals-workflow-rules | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Requests & Approvals | Delegations | /approvals/delegations | GET/POST /modules/approvals-delegations | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
 | Asset Audit | Audit Schedules | / → Asset Audit →  | Audit Schedules | GET/POST /audits | audits; asset snapshot | Scoped administrator | Functional | Organization or exact inventory location; up to 500 assets |
 | Asset Audit | My Audits | / → Asset Audit →  | My Audits | GET /audits; GET /audits/:id | audits; asset snapshot | Scoped administrator | Functional | Existing administrator permission model |
 | Asset Audit | Scan & Verify | / → Asset Audit →  | Scan & Verify | GET /audits/:id; POST /audits/:id/finding | audits; asset snapshot | Scoped administrator | Functional | Tag input or keyboard-wedge scanner; camera scanning pending |
@@ -96,46 +96,46 @@ The application uses the workspace at / for the listed implemented views. Planne
 | Asset Audit | Corrective Actions | / → Asset Audit →  | Corrective Actions | GET /audits/:id; POST /audits/:id/correction | audits; asset snapshot | Scoped administrator | Functional | Requires an administrator other than the original auditor |
 | Asset Audit | Audit History | / → Asset Audit →  | Audit History | GET /audits; GET /audits/:id | audits; asset snapshot | Scoped administrator | Functional | Existing administrator permission model |
 | Asset Audit | Audit Reports | / → Asset Audit →  | Audit Reports | GET /audits; GET /audits/:id | audits; asset snapshot | Scoped administrator | Functional | CSV export; PDF and Excel pending |
-| Reports & Analytics | Inventory Reports | — | — | — | — | Planned | Pending implementation |
-| Reports & Analytics | Allocation Reports | — | — | — | — | Planned | Pending implementation |
-| Reports & Analytics | Financial & Depreciation | — | — | — | — | Planned | Pending implementation |
-| Reports & Analytics | Warranty & AMC | — | — | — | — | Planned | Pending implementation |
-| Reports & Analytics | License Compliance | — | — | — | — | Planned | Pending implementation |
-| Reports & Analytics | Network Inventory | — | — | — | — | Planned | Pending implementation |
-| Reports & Analytics | Maintenance Reports | — | — | — | — | Planned | Pending implementation |
-| Reports & Analytics | Audit & Compliance | — | — | — | — | Planned | Pending implementation |
-| Reports & Analytics | Custom Reports | — | — | — | — | Planned | Pending implementation |
-| Import & Export | Import Assets | — | — | — | — | Planned | Pending implementation |
-| Import & Export | Import Catalogs | — | — | — | — | Planned | Pending implementation |
-| Import & Export | Bulk Update | — | — | — | — | Planned | Pending implementation |
-| Import & Export | Bulk Transfer | — | — | — | — | Planned | Pending implementation |
-| Import & Export | Export Data | — | — | — | — | Planned | Pending implementation |
-| Import & Export | Legacy Migration | — | — | — | — | Planned | Pending implementation |
-| Notifications | Inbox | — | — | — | — | Planned | Pending implementation |
-| Notifications | Unreads | — | — | — | — | Planned | Pending implementation |
-| Notifications | Notification Preferences | — | — | — | — | Planned | Pending implementation |
-| Notifications | Reminder Policies | — | — | — | — | Planned | Pending implementation |
-| Notifications | Email Templates | — | — | — | — | Planned | Pending implementation |
-| Notifications | Delivery History | — | — | — | — | Planned | Pending implementation |
-| Administration | General Settings | — | — | — | — | Planned | Pending implementation |
-| Administration | Company Branding | — | — | — | — | Planned | Pending implementation |
-| Administration | Users | — | — | — | — | Planned | Pending implementation |
-| Administration | Roles & Permissions | — | — | — | — | Planned | Pending implementation |
-| Administration | Authentication & SSO | — | — | — | — | Planned | Pending implementation |
-| Administration | SMTP | — | — | — | — | Planned | Pending implementation |
-| Administration | Custom Fields | — | — | — | — | Planned | Pending implementation |
-| Administration | Custom Forms | — | — | — | — | Planned | Pending implementation |
-| Administration | Asset Numbering | — | — | — | — | Planned | Pending implementation |
-| Administration | QR & Barcode Settings | — | — | — | — | Planned | Pending implementation |
-| Administration | API Tokens | — | — | — | — | Planned | Pending implementation |
-| Administration | Integrations | — | — | — | — | Planned | Pending implementation |
-| Administration | Security Audit Log | — | — | — | — | Planned | Pending implementation |
-| Administration | Regional Settings | — | — | — | — | Planned | Pending implementation |
-| System & Support | System Health | — | — | — | — | Planned | Pending implementation |
-| System & Support | Job Queue | — | — | — | — | Planned | Pending implementation |
-| System & Support | Backup & Restore | — | — | — | — | Planned | Pending implementation |
-| System & Support | Storage Health | — | — | — | — | Planned | Pending implementation |
-| System & Support | Agent Management | — | — | — | — | Planned | Pending implementation |
-| System & Support | Updates & Rollback | — | — | — | — | Planned | Pending implementation |
-| System & Support | Activation | — | — | — | — | Planned | Pending implementation |
-| System & Support | Version & Notices | — | — | — | — | Planned | Pending implementation |
+| Reports & Analytics | Inventory Reports | /reports/inventory-reports | GET /modules/reports-inventory-reports | assets | features.read | In Development | Review and export existing inventory records. |
+| Reports & Analytics | Allocation Reports | /reports/allocation-reports | GET /modules/reports-allocation-reports | assigned | features.read | In Development | Review currently assigned inventory. |
+| Reports & Analytics | Financial & Depreciation | /reports/financial-and-depreciation | GET /modules/reports-financial-and-depreciation | invoices | features.read | In Development | Review recorded invoice totals. Depreciation and generated reports are pending. |
+| Reports & Analytics | Warranty & AMC | /reports/warranty-and-amc | GET /modules/reports-warranty-and-amc | coverage | features.read | In Development | Review stored warranty and maintenance contract dates. |
+| Reports & Analytics | License Compliance | /reports/license-compliance | GET /modules/reports-license-compliance | licenses | features.read | In Development | Review recorded entitlements. Compliance scoring awaits seat tracking. |
+| Reports & Analytics | Network Inventory | /reports/network-inventory | GET /modules/reports-network-inventory | infrastructure | features.read | In Development | Review hardware classified in the asset register. |
+| Reports & Analytics | Maintenance Reports | /reports/maintenance-reports | GET /modules/reports-maintenance-reports | work | features.read | In Development | Review recorded maintenance work orders. |
+| Reports & Analytics | Audit & Compliance | /reports/audit-and-compliance | GET /modules/reports-audit-and-compliance | audits | features.read | In Development | Review physical audit summaries. |
+| Reports & Analytics | Custom Reports | /reports/custom-reports | GET/POST /modules/reports-custom-reports | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Import & Export | Import Assets | /import-export/import-assets | GET /modules/import-export-import-assets | — | features.read | Planned | File validation and transactional import are pending. |
+| Import & Export | Import Catalogs | /import-export/import-catalogs | GET /modules/import-export-import-catalogs | — | features.read | Planned | Mapping and duplicate handling are pending. |
+| Import & Export | Bulk Update | /import-export/bulk-update | GET /modules/import-export-bulk-update | — | features.read | Planned | Bulk validation and rollback are pending. |
+| Import & Export | Bulk Transfer | /import-export/bulk-transfer | GET /modules/import-export-bulk-transfer | — | features.read | Planned | The transfer transaction is required first. |
+| Import & Export | Export Data | /import-export/export-data | GET /modules/import-export-export-data | assets | features.read | In Development | Review and export existing inventory records. |
+| Import & Export | Legacy Migration | /import-export/legacy-migration | GET /modules/import-export-legacy-migration | — | features.read | Planned | A source adapter and reconciliation are pending. |
+| Notifications | Inbox | /notifications/inbox | GET /modules/notifications-inbox | — | features.read | Planned | Notification persistence and delivery workers are pending. |
+| Notifications | Unreads | /notifications/unreads | GET /modules/notifications-unreads | — | features.read | Planned | Notification persistence is pending. |
+| Notifications | Notification Preferences | /notifications/notification-preferences | GET/POST /modules/notifications-notification-preferences | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Notifications | Reminder Policies | /notifications/reminder-policies | GET/POST /modules/notifications-reminder-policies | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Notifications | Email Templates | /notifications/email-templates | GET/POST /modules/notifications-email-templates | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Notifications | Delivery History | /notifications/delivery-history | GET /modules/notifications-delivery-history | — | features.read | Planned | Delivery workers are pending. |
+| Administration | General Settings | /administration/general-settings | GET/POST /modules/administration-general-settings | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Administration | Company Branding | /administration/company-branding | GET/POST /modules/administration-company-branding | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Administration | Users | /administration/users | GET /modules/administration-users | users | features.read | In Development | Review accounts in this organization. |
+| Administration | Roles & Permissions | /administration/roles-and-permissions | GET /modules/administration-roles-and-permissions | Application configuration | features.read | In Development | Review application permission grants. |
+| Administration | Authentication & SSO | /administration/authentication-and-sso | GET/POST /modules/administration-authentication-and-sso | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Administration | SMTP | /administration/smtp | GET/POST /modules/administration-smtp | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Administration | Custom Fields | /administration/custom-fields | GET/POST /modules/administration-custom-fields | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Administration | Custom Forms | /administration/custom-forms | GET/POST /modules/administration-custom-forms | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Administration | Asset Numbering | /administration/asset-numbering | GET/POST /modules/administration-asset-numbering | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Administration | QR & Barcode Settings | /administration/qr-and-barcode-settings | GET/POST /modules/administration-qr-and-barcode-settings | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Administration | API Tokens | /administration/api-tokens | GET /modules/administration-api-tokens | — | features.read | Planned | Token issuance and revocation are pending. |
+| Administration | Integrations | /administration/integrations | GET/POST /modules/administration-integrations | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| Administration | Security Audit Log | /administration/security-audit-log | GET /modules/administration-security-audit-log | changes | features.read | In Development | Review register changes and administrative draft edits. |
+| Administration | Regional Settings | /administration/regional-settings | GET/POST /modules/administration-regional-settings | modulerecords; modulechanges | features.read | In Development | Inactive draft settings |
+| System & Support | System Health | /system/system-health | GET /modules/system-system-health | MongoDB ping | features.read | In Development | Inspect the live MongoDB connection. Attachment storage is pending. |
+| System & Support | Job Queue | /system/job-queue | GET /modules/system-job-queue | — | features.read | Planned | The worker and queue provider are pending. |
+| System & Support | Backup & Restore | /system/backup-and-restore | GET /modules/system-backup-and-restore | — | features.read | Planned | Managed scheduling and restore controls are pending. |
+| System & Support | Storage Health | /system/storage-health | GET /modules/system-storage-health | MongoDB ping | features.read | In Development | Inspect the live MongoDB connection. Attachment storage is pending. |
+| System & Support | Agent Management | /system/agent-management | GET /modules/system-agent-management | — | features.read | Planned | Enrollment and reporting are pending. |
+| System & Support | Updates & Rollback | /system/updates-and-rollback | GET /modules/system-updates-and-rollback | — | features.read | Planned | Update orchestration is pending. |
+| System & Support | Activation | /system/activation | GET /modules/system-activation | — | features.read | Planned | No activation service is configured. |
+| System & Support | Version & Notices | /system/version-and-notices | GET /modules/system-version-and-notices | Application configuration | features.read | In Development | Review application version and license. |

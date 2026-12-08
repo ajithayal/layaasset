@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import {
   BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get,
-  Headers, Module, NotFoundException, Param, Post, Res, UnauthorizedException,
+  Headers, Module, NotFoundException, Param, Post, Query, Res, UnauthorizedException,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
@@ -15,9 +15,13 @@ import { Employee, EquipmentRequest, preparation, equipmentItems, equipmentSelec
 import { Invoice } from './invoices.js';
 import { Audit, auditDetails, changeAudit } from './audit.js';
 
+import { getModule, listRegister, ModuleChange, ModuleRecord, writeRegister } from './module-records.js';
+import { registers } from './module-registry.js';
+
 const org = { type: String, required: true };
 const User = mongoose.model('User', new Schema({
   org, email: { type: String, required: true, unique: true },
+  username: { type: String, unique: true, sparse: true },
   password: { type: String, required: true, select: false },
   role: { type: String, enum: roles, required: true },
 }));
@@ -28,7 +32,7 @@ const Session = mongoose.model('Session', new Schema({
 }));
 const assetSchema = new Schema({
   org, tag: { type: String, required: true }, name: { type: String, required: true },
-  category: { type: String, required: true }, location: String, serial: String,
+  category: { type: String, required: true }, location: String, company: String, site: String, serial: String,
   status: { type: String, enum: statuses, required: true, default: 'available' },
   assignee: String,
   reservation: Schema.Types.ObjectId,
@@ -54,13 +58,21 @@ function derivePassword(password: string, salt: string) {
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 const text = z.string().trim().min(1).max(120);
 const email = z.email().max(254).transform(value => value.toLowerCase());
-const loginBody = z.strictObject({ email, password: z.string().min(1).max(256) });
+const username = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,31}$/);
+const loginBody = z.strictObject({ email: z.union([email, username]), password: z.string().min(1).max(256) });
 const assetBody = z.strictObject({
-  name: text, category: text, location: text.optional(), serial: text.optional(),
+  name: text, category: text, company: text.optional(), site: text.optional(), location: text.optional(), serial: text.optional(),
 });
 const transitionBody = z.strictObject({
   status: z.enum(statuses), expected: z.enum(statuses), reason: text, assignee: email.optional(),
 });
+function assetScope(company?: string, site?: string) {
+  const decode = (value: string) => {
+    try { return parse(text, decodeURIComponent(value)); }
+    catch { throw new BadRequestException('Invalid workspace context'); }
+  };
+  return { ...(company && { company: decode(company) }), ...(site && { site: decode(site) }) };
+}
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body);
   if (!result.success) throw new BadRequestException('Invalid request fields');
@@ -108,11 +120,12 @@ class ApiController {
               @Res({ passthrough: true }) reply: Reply) {
     enforceOrigin(origin);
     const input = parse(loginBody, body);
-    const user = await User.findOne({ email: input.email }).select('+password');
+    const identity = input.email.includes('@') ? { email: input.email } : { username: input.email };
+    const user = await User.findOne(identity).select('+password');
     const [salt, stored] = (user?.password ?? '0'.repeat(32) + ':' + '0'.repeat(128)).split(':');
     const actual = await derivePassword(input.password, salt);
     if (!timingSafeEqual(actual, Buffer.from(stored, 'hex')) || !user) {
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException('Invalid username, email, or password');
     }
     const token = randomBytes(32).toString('hex');
     const age = 8 * 60 * 60;
@@ -201,9 +214,9 @@ class ApiController {
   }
 
   @Get('employees')
-  async employees(@Headers('cookie') header: string) {
+  async employees(@Headers('cookie') header: string, @Headers('x-laya-company') company?: string, @Headers('x-laya-site') site?: string) {
     const user = await actor(header, 'equipment.manage');
-    return Employee.find({ org: user.org }).sort({ name: 1 }).limit(500).select('-org -revision -__v').lean();
+    return Employee.find({ org: user.org, ...assetScope(company, site) }).sort({ name: 1 }).limit(500).select('-org -revision -__v').lean();
   }
 
   @Post('employees')
@@ -312,18 +325,111 @@ class ApiController {
     }
   }
 
-  @Get('assets')
-  async assets(@Headers('cookie') header?: string) {
+  @Get('modules/:id')
+  async moduleView(@Headers('cookie') header: string, @Param('id') id: string, @Query() query: unknown) {
+    const user = await actor(header, 'features.read');
+    const view = getModule(id);
+    if (view.kind === 'pending') return view;
+    if (view.kind === 'register') {
+      const { page, archived } = parse(z.strictObject({ page: z.coerce.number().int().min(0).max(10000).default(0),
+        archived: z.enum(['0', '1']).default('0') }), query);
+      const definition = registers[view.register];
+      return { ...view, definition, ...(await listRegister(user.org, view.register, view.filter, archived === '1' ? 'archived' : 'active', page)) };
+    }
+    return { ...view, ...(await moduleProjection(view.source, user)) };
+  }
+
+  @Post('modules/:id')
+  async moduleWrite(@Headers('origin') origin: string, @Headers('cookie') header: string, @Param('id') id: string, @Body() body: unknown) {
+    enforceOrigin(origin);
+    const user = await actor(header, 'features.read');
+    const command = parse(z.strictObject({ action: z.enum(['create', 'update', 'archive', 'restore']),
+      id: z.string().length(24).optional(), revision: z.number().int().min(0).optional(),
+      values: z.record(z.string().max(60), z.string().max(2000)).optional() }), body);
+    return writeRegister(id, user, command, async (tags, session) => {
+      const count = await Asset.countDocuments({ org: user.org, tag: mongoose.trusted({ $in: tags }) }).session(session);
+      if (count !== tags.length) throw new BadRequestException('Choose asset tags from this organization');
+    });
+  }
+
+  @Get('context')
+  async context(@Headers('cookie') header: string) {
     const user = await actor(header, 'assets.read');
-    return Asset.find({ org: user.org }).sort({ createdAt: -1 }).limit(500)
+    const [organizations, assets] = await Promise.all([
+      ModuleRecord.find({ org: user.org, register: 'organization', archived: false }).select('values').lean(),
+      Asset.aggregate([{ $match: { org: user.org } }, { $group: { _id: { company: '$company', site: '$site' } } }]),
+    ]);
+    const names = new Map(organizations.filter(r => r.values.type === 'Company').map(r => [r.values.reference, r.values.name]));
+    return [
+      ...Array.from(names.values(), company => ({ company })),
+      ...organizations.filter(r => r.values.type === 'Site').map(r => ({ company: names.get(r.values.parent), site: r.values.name })),
+      ...assets.map(r => r._id),
+    ];
+  }
+
+  @Get('reports/snapshot')
+  async snapshot(@Headers('cookie') header: string, @Headers('x-laya-company') company?: string, @Headers('x-laya-site') site?: string) {
+    const user = await actor(header, 'features.read');
+    const assets = await Asset.find({ org: user.org, ...assetScope(company, site) }).select('-org -__v').lean();
+    const [licenses, history] = await Promise.all([
+      ModuleRecord.find({ org: user.org, register: 'licenses', archived: false }).select('values').lean(),
+      History.find({ org: user.org, asset: mongoose.trusted({ $in: assets.map(a => a._id) }) }).select('-org -__v').lean(),
+    ]);
+    return { assets, licenses: licenses.map(l => l.values), history };
+  }
+
+  @Post('reports/import')
+  async importReport(@Headers('cookie') header: string, @Headers('origin') origin: string, @Body() body: unknown,
+    @Headers('x-laya-company') company?: string, @Headers('x-laya-site') site?: string) {
+    enforceOrigin(origin);
+    const user = await actor(header, 'features.read');
+    const rows = parse(z.array(z.strictObject({ tag: text, name: text, type: text, user: z.union([email,z.literal('')]),
+      status: z.enum(statuses) })).min(1).max(1000), body);
+    const scope = assetScope(company, site);
+    if (rows.some(row => (row.status === 'assigned') !== Boolean(row.user))) throw new BadRequestException('Check assigned users and statuses');
+    const accounts = [...new Set(rows.flatMap(row => row.user ? [row.user] : []))];
+    try {
+      return await mongoose.connection.transaction(async session => {
+        if (await User.countDocuments({ org: user.org, email: mongoose.trusted({ $in: accounts }) }).session(session) !== accounts.length)
+          throw new BadRequestException('Unknown assignee');
+        const assets = await Asset.insertMany(rows.map(r => ({ org: user.org, ...scope, name: r.name, category: r.type,
+          tag: r.tag, status: r.status, assignee: r.user || undefined })), { session });
+        for (const row of rows) {
+          const match = /^LA-(\d+)$/.exec(row.tag);
+          if (match) {
+            const sequence = Number(match[1]);
+            if (!Number.isSafeInteger(sequence) || sequence >= Number.MAX_SAFE_INTEGER) throw new BadRequestException('Invalid generated tag');
+            await Counter.updateOne({ _id: user.org }, { $max: { sequence } }, { upsert: true, session });
+          }
+        }
+        await History.insertMany(assets.map(a => ({ org: user.org, asset: a._id, status: a.status, assignee: a.assignee,
+          reason: 'Imported from CSV', actor: user.email })), { session });
+        return { count: assets.length };
+      });
+    } catch (cause) {
+      if (cause instanceof mongoose.mongo.MongoServerError && cause.code === 11000) throw new ConflictException('Asset tag already exists');
+      throw cause;
+    }
+  }
+
+  @Get('allocation/people')
+  async allocationPeople(@Headers('cookie') header: string) {
+    const user = await actor(header, 'assets.write');
+    return User.distinct('email', { org: user.org });
+  }
+
+  @Get('assets')
+  async assets(@Headers('cookie') header: string, @Headers('x-laya-company') company?: string, @Headers('x-laya-site') site?: string) {
+    const user = await actor(header, 'assets.read');
+    return Asset.find({ org: user.org, ...assetScope(company, site) }).sort({ createdAt: -1 }).limit(500)
       .select('-org -__v').lean();
   }
 
   @Get('dashboard')
-  async dashboard(@Headers('cookie') header?: string) {
+  async dashboard(@Headers('cookie') header: string, @Headers('x-laya-company') company?: string, @Headers('x-laya-site') site?: string) {
     const user = await actor(header, 'dashboard.read');
     return Asset.aggregate([
-      { $match: { org: user.org } },
+      { $match: { org: user.org, ...assetScope(company, site) } },
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]);
   }
@@ -396,17 +502,72 @@ class ApiController {
 @Module({ controllers: [ApiController] })
 class ApplicationModule {}
 
+const infrastructureTypes: Record<string, RegExp> = {
+  servers: /server/i, 'virtual-machines': /virtual machine|hypervisor/i, storage: /storage|nas|san/i,
+  firewalls: /firewall/i, switches: /switch/i, routers: /router/i, 'wireless-devices': /wireless|access point/i,
+  endpoints: /laptop|desktop|endpoint|workstation/i, 'cloud-resources': /cloud/i,
+};
+function projection(fields: string[], rows: Record<string, unknown>[]) {
+  return { fields, records: rows.map((row, index) => ({
+    _id: String(row._id ?? index),
+    values: Object.fromEntries(fields.map(key => [key, row[key] == null ? '' : String(row[key])])),
+  })) };
+}
+async function moduleProjection(source: string, user: { org: string; email: string }) {
+  const org = user.org;
+  if (source === 'health') {
+    await mongoose.connection.db!.admin().ping();
+    return projection(['service', 'status'], [{ service: 'MongoDB', status: 'Connected' }]);
+  }
+  if (source === 'version') return projection(['component', 'version', 'license'],
+    [{ component: 'LayaAsset', version: '1.0.0', license: 'MIT' }]);
+  if (source === 'roles') return projection(['role', 'permissions'],
+    roles.map(role => ({ role, permissions: permissionsFor(role).join(', ') })));
+  if (source === 'users') return projection(['email', 'username', 'role'],
+    await User.find({ org }).sort({ email: 1 }).limit(500).select('email username role').lean());
+  if (source === 'invoices') return projection(['number', 'supplier', 'date', 'total', 'currency'],
+    (await Invoice.find({ org }).sort({ date: -1 }).limit(500).select('number supplier date totalMinor currency').lean())
+      .map(row => ({ ...row, total: ((row.totalMinor ?? 0) / 100).toFixed(2) })));
+  if (source === 'audits') return projection(['name', 'location', 'scheduledFor', 'auditor', 'completedAt'],
+    await Audit.find({ org }).sort({ updatedAt: -1 }).limit(500).select('name location scheduledFor auditor completedAt').lean());
+  if (source === 'history') return projection(['assetTag', 'previous', 'status', 'actor', 'reason', 'createdAt'],
+    (await History.find({ org }).sort({ createdAt: -1 }).limit(500)
+      .populate<{ asset: { tag: string } | null }>({ path: 'asset', model: Asset, match: { org }, select: 'tag' }).lean())
+      .map(row => ({ ...row, assetTag: row.asset?.tag })));
+  if (source === 'changes') return projection(['register', 'action', 'actor', 'createdAt'],
+    await ModuleChange.find({ org }).sort({ createdAt: -1 }).limit(500).select('register action actor createdAt').lean());
+  if (['coverage', 'licenses', 'work', 'tickets', 'own-tickets'].includes(source)) {
+    const register = source === 'own-tickets' ? 'tickets' : source;
+    const filter = source === 'own-tickets' ? { 'values.requester': user.email } : {};
+    const rows = await ModuleRecord.find({ org, register, archived: false, ...filter }).sort({ updatedAt: -1 }).limit(500).lean({ flattenMaps: true });
+    return projection(registers[register].fields.map(field => field.key),
+      rows.map(row => ({ ...Object.fromEntries(Object.entries(row.values)), _id: row._id })));
+  }
+  if (source !== 'assets' && source !== 'assigned' && source !== 'infrastructure' && !Object.hasOwn(infrastructureTypes, source)) {
+    throw new NotFoundException('Data source not found');
+  }
+  const category = source === 'infrastructure' ? new RegExp(Object.values(infrastructureTypes).map(regex => regex.source).join('|'), 'i') : infrastructureTypes[source];
+  return projection(['tag', 'name', 'category', 'location', 'status', 'assignee'],
+    await Asset.find({ org, ...(category ? { category } : {}), ...(source === 'assigned' ? { status: 'assigned' as const } : {}) })
+      .sort({ tag: 1 }).limit(500).select('tag name category location status assignee').lean());
+}
+
 async function main() {
   if (!process.env.MONGODB_URI || !process.env.APP_ORIGIN) throw new Error('MONGODB_URI and APP_ORIGIN are required');
   await mongoose.connect(process.env.MONGODB_URI, { sanitizeFilter: true });
-  await Promise.all([User.init(), Session.init(), Asset.init(), History.init(), Counter.init(), Audit.init(), Employee.init(), EquipmentRequest.init(), Invoice.init()]);
-  if (process.argv.includes('--create-admin') || process.argv.includes('--create-user')) {
-    const input = parse(z.strictObject({ email, password: z.string().min(14).max(256), org: text }), {
-      email: process.env.BOOTSTRAP_EMAIL, password: process.env.BOOTSTRAP_PASSWORD, org: process.env.BOOTSTRAP_ORG,
+  await Promise.all([User.init(), Session.init(), Asset.init(), History.init(), Counter.init(), Audit.init(), Employee.init(), EquipmentRequest.init(), Invoice.init(), ModuleRecord.init(), ModuleChange.init()]);
+  const localAdmin = process.argv.includes('--create-local-admin');
+  if (localAdmin && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(process.env.APP_ORIGIN).hostname)) {
+    throw new Error('Local administrator provisioning requires a loopback application origin');
+  }
+  if (localAdmin || process.argv.includes('--create-admin') || process.argv.includes('--create-user')) {
+    const input = parse(z.strictObject({ email, username: localAdmin ? username : username.optional(),
+      password: z.string().min(localAdmin ? 8 : 14).max(256), org: text }), {
+      email: process.env.BOOTSTRAP_EMAIL, username: process.env.BOOTSTRAP_USERNAME, password: process.env.BOOTSTRAP_PASSWORD, org: process.env.BOOTSTRAP_ORG,
     });
-    const role = process.argv.includes('--create-admin') ? 'admin' : parse(z.enum(roles), process.env.BOOTSTRAP_ROLE);
+    const role = localAdmin || process.argv.includes('--create-admin') ? 'admin' : parse(z.enum(roles), process.env.BOOTSTRAP_ROLE);
     const salt = randomBytes(16).toString('hex');
-    await User.create({ email: input.email, org: input.org, role,
+    await User.create({ email: input.email, username: input.username, org: input.org, role,
       password: salt + ':' + (await derivePassword(input.password, salt)).toString('hex') });
     await mongoose.disconnect();
     return;

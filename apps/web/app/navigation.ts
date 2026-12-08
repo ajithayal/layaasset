@@ -1,6 +1,9 @@
+import readiness from './module-readiness.json' with { type: 'json' };
+
 export type Readiness = 'Planned' | 'In Development' | 'Testing' | 'Functional' | 'Verified';
 type Permission = 'dashboard.read' | 'assets.read' | 'assets.write' | 'audits.manage' | 'features.read' | 'equipment.request' | 'equipment.manage' | 'invoices.manage';
 export type Screen = 'dashboard' | 'assets' | 'audit' | 'status' | 'equipment' | 'employees' | 'invoices';
+const moduleReadiness = readiness as Record<string, Readiness>;
 const groups = [
   { id: 'dashboard', label: "Dashboard", icon: 'LayoutDashboard', children: ["Executive Overview","Asset Analytics","Financial Overview","Infrastructure Overview","Alerts & Activities"] },
   { id: 'assets', label: "Asset Management", icon: 'Monitor', children: ["All Assets","Add Asset","Asset Models","Laptop Issue","Laptop Return","Laptop Replacement","Asset Transfer","Asset History","Retired Assets","Archived Assets"] },
@@ -48,10 +51,11 @@ function capability(group: string, label: string): Pick<Menu, 'screen' | 'permis
 export const navigation = groups.map((group, index) => {
   const children: Menu[] = group.children.map((label, order) => {
     const feature = capability(group.id, label);
+    const id = group.id + '-' + slug(label);
     return {
-      ...feature, id: group.id + '-' + slug(label), path: '/' + group.id + '/' + slug(label),
+      ...feature, id, path: '/' + group.id + '/' + slug(label),
       icon: group.icon, label, parentId: group.id, order, enabled: true,
-      status: feature.screen === 'status' ? 'Planned' : 'Functional',
+      status: feature.screen === 'status' ? moduleReadiness[id] ?? 'Planned' : 'Functional',
       visibility: feature.screen === 'status' ? 'administrators' : 'authorized',
     };
   });

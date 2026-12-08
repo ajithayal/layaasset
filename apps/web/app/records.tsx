@@ -30,7 +30,7 @@ const money = (value: number | undefined, currency?: string) => ((value ?? 0) / 
 
 export default function Records({ api, label, invoices }: { api: Api; label: string; invoices: boolean }) {
   const [rows, setRows] = useState<RecordRow[]>([]);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('q') ?? '');
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
   const [error, setError] = useState('');
