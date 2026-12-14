@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { ProfileController, initializeProfiles,newQr,assignments } from './profile.js';
 import {
   BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get,
   Headers, Module, NotFoundException, Param, Post, Query, Res, UnauthorizedException,
@@ -18,9 +20,11 @@ import { Audit, auditDetails, changeAudit } from './audit.js';
 import { getModule, listRegister, ModuleChange, ModuleRecord, writeRegister } from './module-records.js';
 import { registers } from './module-registry.js';
 
+const trace=new AsyncLocalStorage<{ip:string;device:string;actorId?:string;role?:string}>();
 const org = { type: String, required: true };
-const User = mongoose.model('User', new Schema({
+export const User = mongoose.model('User', new Schema({
   org, email: { type: String, required: true, unique: true },
+  companyId: String, siteId: String,
   username: { type: String, unique: true, sparse: true },
   password: { type: String, required: true, select: false },
   role: { type: String, enum: roles, required: true },
@@ -33,19 +37,43 @@ const Session = mongoose.model('Session', new Schema({
 const assetSchema = new Schema({
   org, tag: { type: String, required: true }, name: { type: String, required: true },
   category: { type: String, required: true }, location: String, company: String, site: String, serial: String,
-  status: { type: String, enum: statuses, required: true, default: 'available' },
+  status: { type: String, enum: [...statuses,'draft'] as const, required: true, default: 'available' },
   assignee: String,
+  assetId: String, serialKey: String, macKeys: { type: [String], default: undefined }, version: { type: Number, default: 0 },
+  draft: Boolean, isDeleted: Boolean, createdBy: String, updatedBy: String,
+  details: { type: Map, of: String, select: false }, qr: { value: String, generatedAt: Date, printedCount: Number, lastPrintedAt: Date, lastPrintedBy: String },
   reservation: Schema.Types.ObjectId,
   issuedEquipment: [String],
 }, { timestamps: true });
+assetSchema.index({ org:1, assetId:1 }, { unique:true, partialFilterExpression:{assetId:{$type:'string'}} });
+assetSchema.index({ org:1, company:1, serialKey:1 }, {unique:true, partialFilterExpression:{serialKey:{$type:'string'}}});
+assetSchema.index({ org:1, company:1, macKeys:1 }, {unique:true, partialFilterExpression:{macKeys:{$type:'array'}}});
+assetSchema.index({ org:1, company:1, site:1, status:1 });
+assetSchema.index({org:1,category:1});assetSchema.index({org:1,assignee:1});assetSchema.index({org:1,'details.warrantyEnd':1});
+assetSchema.index({name:'text',assetId:'text',serial:'text',tag:'text','details.hostname':'text'});
+assetSchema.pre(['find','findOne','countDocuments','findOneAndUpdate'], function() {
+  if (!Object.hasOwn(this.getFilter(),'isDeleted')) this.where({ isDeleted:mongoose.trusted({$ne:true}),draft:mongoose.trusted({$ne:true}) });
+});
+assetSchema.pre('aggregate', function() { this.pipeline().unshift({$match:{isDeleted:{$ne:true},draft:{$ne:true}}}); });
 assetSchema.index({ org: 1, tag: 1 }, { unique: true });
 export const Asset = mongoose.model('Asset', assetSchema);
-const Counter = mongoose.model('Counter', new Schema({ _id: String, sequence: Number }));
-export const History = mongoose.model('AssetHistory', new Schema({
+export const Counter = mongoose.model('Counter', new Schema({ _id: String, sequence: Number }));
+const historySchema=new Schema({
   org, asset: { type: Schema.Types.ObjectId, required: true }, previous: String,
+  action: String, actorId: String, role:String, company:String, site:String, ip:String, device:String, changes:[{_id:false,field:String,oldValue:String,newValue:String}],
   status: String, previousAssignee: String, assignee: String, reason: String, actor: String,
-}, { timestamps: true }));
-History.schema.index({ org: 1, asset: 1, createdAt: -1 });
+}, { timestamps: true, collection:'asset_history' });
+historySchema.index({ org: 1, asset: 1, createdAt: -1 });
+historySchema.pre('validate',async function() {
+  const request=trace.getStore(); if(request){this.ip??=request.ip;this.device??=request.device;this.actorId??=request.actorId;this.role??=request.role;}
+  if(this.action)return;
+  const a=await Asset.findOne({_id:this.asset,org:this.org}).session(this.$session()).select('company site');
+  this.company=a?.company;this.site=a?.site;
+  this.action=!this.previous?'CREATED':this.status==='assigned'?'ASSIGNED':this.previousAssignee?'RETURNED':this.status==='retired'?'RETIRED':this.status==='disposed'?'DISPOSED':'STATUS_CHANGED';
+  this.changes.push({field:'status',oldValue:this.previous||'',newValue:this.status||''});
+  if(this.assignee||this.previousAssignee)this.changes.push({field:'holder',oldValue:this.previousAssignee||'',newValue:this.assignee||''});
+});
+export const History=mongoose.model('AssetHistory',historySchema);
 
 function derivePassword(password: string, salt: string) {
   return new Promise<Buffer>((resolve, reject) => {
@@ -90,16 +118,18 @@ function tokenFrom(header?: string) {
   const value = entry?.slice(cookieName.length + 1);
   return value && /^[a-f0-9]{64}$/.test(value) ? value : undefined;
 }
-async function actor(header?: string, permission?: Permission) {
+export async function actor(header?: string, permission?: Permission, scoped = false) {
   const token = tokenFrom(header);
   if (!token) throw new UnauthorizedException();
   const session = await Session.findOne({ digest: digest(token), expires: mongoose.trusted({ $gt: new Date() }) });
   const user = session && await User.findById(session.user);
   if (!user) throw new UnauthorizedException();
   if (permission && !permissionsFor(user.role).includes(permission)) throw new ForbiddenException();
+  if (permission && (user.companyId || user.siteId) && !scoped) throw new ForbiddenException('This operation requires organization-wide access');
+  const request=trace.getStore();if(request){request.actorId=String(user._id);request.role=user.role;}
   return user;
 }
-function enforceOrigin(origin?: string) {
+export function enforceOrigin(origin?: string) {
   if (!origin || origin !== process.env.APP_ORIGIN) throw new ForbiddenException('Origin rejected');
 }
 function equipmentActor(user: { org: string; email: string; role: string }) {
@@ -349,12 +379,16 @@ class ApiController {
     return writeRegister(id, user, command, async (tags, session) => {
       const count = await Asset.countDocuments({ org: user.org, tag: mongoose.trusted({ $in: tags }) }).session(session);
       if (count !== tags.length) throw new BadRequestException('Choose asset tags from this organization');
+    }, async(tag,status,previous,reference,session)=>{
+      const asset=await Asset.findOne({org:user.org,tag}).session(session);if(!asset)return;
+      await History.create([{org:user.org,asset:asset._id,company:asset.company,site:asset.site,status:asset.status,actor:user.email,action:['Closed','Resolved'].includes(status)?'MAINTENANCE_CLOSED':previous?'MAINTENANCE_UPDATED':'MAINTENANCE_OPENED',reason:reference,changes:[{field:'service status',oldValue:previous,newValue:status}]}],{session});
     });
   }
 
   @Get('context')
   async context(@Headers('cookie') header: string) {
-    const user = await actor(header, 'assets.read');
+    const user = await actor(header, 'assets.read', true);
+    if(user.companyId || user.siteId) return [{company:user.companyId,site:user.siteId}];
     const [organizations, assets] = await Promise.all([
       ModuleRecord.find({ org: user.org, register: 'organization', archived: false }).select('values').lean(),
       Asset.aggregate([{ $match: { org: user.org } }, { $group: { _id: { company: '$company', site: '$site' } } }]),
@@ -394,6 +428,7 @@ class ApiController {
           throw new BadRequestException('Unknown assignee');
         const assets = await Asset.insertMany(rows.map(r => ({ org: user.org, ...scope, name: r.name, category: r.type,
           tag: r.tag, status: r.status, assignee: r.user || undefined })), { session });
+        for(const a of assets){a.assetId=String(a._id);a.createdBy=user.email;a.updatedBy=user.email;newQr(a);await a.save({session});await History.create([{org:a.org,asset:a._id,action:'QR_GENERATED',status:a.status,actor:user.email,reason:'Initial label'}],{session});}
         for (const row of rows) {
           const match = /^LA-(\d+)$/.exec(row.tag);
           if (match) {
@@ -420,16 +455,16 @@ class ApiController {
 
   @Get('assets')
   async assets(@Headers('cookie') header: string, @Headers('x-laya-company') company?: string, @Headers('x-laya-site') site?: string) {
-    const user = await actor(header, 'assets.read');
-    return Asset.find({ org: user.org, ...assetScope(company, site) }).sort({ createdAt: -1 }).limit(500)
+    const user = await actor(header, 'assets.read', true);
+    return Asset.find({ org: user.org, ...assetScope(company, site), ...(user.companyId && {company:user.companyId}), ...(user.siteId && {site:user.siteId}) }).sort({ createdAt: -1 }).limit(500)
       .select('-org -__v').lean();
   }
 
   @Get('dashboard')
   async dashboard(@Headers('cookie') header: string, @Headers('x-laya-company') company?: string, @Headers('x-laya-site') site?: string) {
-    const user = await actor(header, 'dashboard.read');
+    const user = await actor(header, 'dashboard.read', true);
     return Asset.aggregate([
-      { $match: { org: user.org, ...assetScope(company, site) } },
+      { $match: { org: user.org, ...assetScope(company, site), ...(user.companyId && {company:user.companyId}), ...(user.siteId && {site:user.siteId}) } },
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]);
   }
@@ -444,7 +479,9 @@ class ApiController {
         { _id: user.org }, { $inc: { sequence: 1 } }, { upsert: true, returnDocument: 'after', session },
       );
       const tag = 'LA-' + String(sequence!.sequence).padStart(6, '0');
-      const [asset] = await Asset.create([{ ...input, tag, org: user.org }], { session });
+      const asset = new Asset({ ...input,tag,org:user.org,serialKey:input.serial?.toUpperCase(),createdBy:user.email,updatedBy:user.email });
+      asset.assetId=String(asset._id);newQr(asset);await asset.save({session});
+      await History.create([{org:user.org,asset:asset._id,actor:user.email,company:asset.company,site:asset.site,action:'QR_GENERATED',reason:'Initial label',status:asset.status}],{session});
       await History.create([{ org: user.org, asset: asset._id, status: asset.status, actor: user.email, reason: 'Registered' }], { session });
       return { _id: asset._id, tag };
     });
@@ -452,11 +489,11 @@ class ApiController {
 
   @Get('assets/:id/history')
   async history(@Headers('cookie') header: string, @Param('id') id: string) {
-    const user = await actor(header, 'assets.read');
-    if (!mongoose.isObjectIdOrHexString(id) || !await Asset.exists({ _id: id, org: user.org })) {
+    const user = await actor(header, 'assets.read',true);
+    if (!mongoose.isObjectIdOrHexString(id) || !await Asset.exists({ _id: id, org: user.org,...(user.companyId&&{company:user.companyId}),...(user.siteId&&{site:user.siteId}) })) {
       throw new NotFoundException('Asset not found');
     }
-    return History.find({ org: user.org, asset: id }).sort({ createdAt: -1 })
+    return History.find({ org: user.org, asset: id, action:mongoose.trusted({$nin:['QR_GENERATED','QR_REGENERATED','QR_PRINTED','QR_SCANNED']}) }).sort({ createdAt: -1 })
       .limit(200).select('-org -__v').lean();
   }
 
@@ -471,7 +508,7 @@ class ApiController {
       throw new BadRequestException('An assignee is required only when checking out an asset');
     }
     return mongoose.connection.transaction(async session => {
-      const asset = await Asset.findOne({ _id: id, org: user.org }).session(session);
+      const asset = await Asset.findOne({ _id: id, org: user.org }).select('+details').session(session);
       if (!asset) throw new NotFoundException('Asset not found');
       if (asset.reservation || (laptopCategory.test(asset.category) &&
           (asset.issuedEquipment?.length || await Employee.exists({
@@ -479,7 +516,8 @@ class ApiController {
           }).session(session)))) {
         throw new ConflictException('Use the equipment request workflow for this laptop');
       }
-      if (asset.status !== input.expected || !canTransition(asset.status, input.status)) {
+      if(input.status==='disposed')throw new ConflictException('Use the disposal approval on the asset profile');
+      if (asset.status === 'draft' || asset.status !== input.expected || !canTransition(asset.status, input.status)) {
         throw new ConflictException('Asset status changed or this transition is unavailable');
       }
       if (input.assignee && !await User.exists({ org: user.org, email: input.assignee }).session(session)) {
@@ -487,8 +525,11 @@ class ApiController {
       }
       const previous = asset.status;
       const previousAssignee = asset.assignee;
+      asset.version=(asset.version??0)+1;asset.updatedBy=user.email;
       asset.status = input.status;
       asset.assignee = input.assignee;
+      if(input.assignee){asset.set('details.holder',input.assignee);asset.set('details.assignTo','Employee');await assignments.create([{org:user.org,asset:asset._id,holder:input.assignee,type:'Employee',from:new Date(),createdBy:user.email,company:asset.company,site:asset.site}],{session});}
+      else if(previousAssignee){asset.set('details.holder',undefined);asset.set('details.assignTo',undefined);await assignments.updateOne({asset:asset._id,org:user.org,returned:null},{returned:new Date()},{session});}
       await asset.save({ session });
       await History.create([{
         org: user.org, asset: asset._id, previous, previousAssignee, status: asset.status,
@@ -499,7 +540,7 @@ class ApiController {
   }
 }
 
-@Module({ controllers: [ApiController] })
+@Module({ controllers: [ApiController, ProfileController] })
 class ApplicationModule {}
 
 const infrastructureTypes: Record<string, RegExp> = {
@@ -514,7 +555,8 @@ function projection(fields: string[], rows: Record<string, unknown>[]) {
   })) };
 }
 async function moduleProjection(source: string, user: { org: string; email: string }) {
-  const org = user.org;
+  const trace=new AsyncLocalStorage<{ip:string;device:string;actorId?:string;role?:string}>();
+const org = user.org;
   if (source === 'health') {
     await mongoose.connection.db!.admin().ping();
     return projection(['service', 'status'], [{ service: 'MongoDB', status: 'Connected' }]);
@@ -556,6 +598,7 @@ async function main() {
   if (!process.env.MONGODB_URI || !process.env.APP_ORIGIN) throw new Error('MONGODB_URI and APP_ORIGIN are required');
   await mongoose.connect(process.env.MONGODB_URI, { sanitizeFilter: true });
   await Promise.all([User.init(), Session.init(), Asset.init(), History.init(), Counter.init(), Audit.init(), Employee.init(), EquipmentRequest.init(), Invoice.init(), ModuleRecord.init(), ModuleChange.init()]);
+  await initializeProfiles();
   const localAdmin = process.argv.includes('--create-local-admin');
   if (localAdmin && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(process.env.APP_ORIGIN).hostname)) {
     throw new Error('Local administrator provisioning requires a loopback application origin');
@@ -567,12 +610,13 @@ async function main() {
     });
     const role = localAdmin || process.argv.includes('--create-admin') ? 'admin' : parse(z.enum(roles), process.env.BOOTSTRAP_ROLE);
     const salt = randomBytes(16).toString('hex');
-    await User.create({ email: input.email, username: input.username, org: input.org, role,
+    await User.create({ email: input.email, username: input.username, org: input.org, role, companyId:process.env.BOOTSTRAP_COMPANY, siteId:process.env.BOOTSTRAP_SITE,
       password: salt + ':' + (await derivePassword(input.password, salt)).toString('hex') });
     await mongoose.disconnect();
     return;
   }
-  const app = await NestFactory.create(ApplicationModule, new FastifyAdapter({ bodyLimit: 65536 }));
+  const app = await NestFactory.create(ApplicationModule, new FastifyAdapter({ bodyLimit: 8 * 1024 * 1024 }));
+  app.getHttpAdapter().getInstance().addHook('onRequest',(req,_res,done)=>trace.run({ip:req.ip,device:(req.headers['user-agent']||'').slice(0,250)},done));
   app.enableShutdownHooks();
   await app.listen(4000, '0.0.0.0');
 }

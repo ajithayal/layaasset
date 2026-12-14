@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   Alert, Avatar, Button, Dialog, DialogContent, DialogTitle, IconButton, List, ListItemButton, ListItemText,
   Menu, MenuItem, TextField, Tooltip,
 } from '@mui/material';
 import Link from 'next/link';
 import { Bell, ChevronDown, Monitor, Moon, Search, Sun } from 'lucide-react';
-import { assetMatches, type Asset } from './catalog';
+import { type Asset } from './catalog';
 import type { Api } from './equipment';
 import { usePreference } from './sidebar';
 
@@ -39,10 +39,15 @@ export function WorkspaceControls({ email, role, permissions, authTheme, logout,
   const Icon = authTheme.preference === 'system' ? Monitor : authTheme.mode === 'dark' ? Moon : Sun;
   async function showSearch() {
     setSearchOpen(true); setQuery(''); setAssets(undefined); setSearchError('');
-    try { const [assets, employees] = await Promise.all([api<Asset[]>('assets'), permissions.includes('equipment.manage') ? api<typeof people>('employees') : Promise.resolve([])]); setAssets(assets); setPeople(employees); }
+    try {setPeople(permissions.includes('equipment.manage')?await api<typeof people>('employees'):[]);}
     catch (cause) { setSearchError(cause instanceof Error ? cause.message : 'Unable to search inventory'); }
   }
-  const results = query.trim() && assets ? assets.filter(asset => assetMatches(asset, query)).slice(0, 10) : [];
+  useEffect(()=>{
+    if(!searchOpen || !query.trim())return;
+    let active=true;const timer=setTimeout(()=>api<{rows:Asset[]}>('profile/assets?q='+encodeURIComponent(query.trim())).then(r=>{if(active){setAssets(r.rows);setSearchError('');}}).catch(e=>{if(active)setSearchError(e.message);}),180);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[query,api,searchOpen]);
+  const results = query.trim() && assets ? assets.slice(0,10) : [];
   const matches = query.trim() ? people.filter(p => (p.name+' '+p.email).toLowerCase().includes(query.trim().toLowerCase())).slice(0,10) : [];
   return <div className="workspace-actions">
     {permissions.includes('assets.read') && <Button variant="outlined" startIcon={<Search size={17} />} aria-label="Search all assets"
@@ -69,7 +74,7 @@ export function WorkspaceControls({ email, role, permissions, authTheme, logout,
         <TextField size="small" fullWidth autoFocus label="Asset name, tag, serial, or employee" value={query}
           onChange={event => setQuery(event.target.value)} />
         {searchError && <Alert severity="error">{searchError}</Alert>}
-        {!searchError && !assets ? <p className="dashboard-empty">Loading inventory…</p> : null}
+        {query.trim() && !searchError && !assets ? <p className="dashboard-empty">Loading inventory…</p> : null}
         {assets && query.trim() && !results.length && !matches.length && <p className="dashboard-empty">No matching assets.</p>}
         <List>{matches.map(p=><ListItemButton key={p._id} component={Link} href={'/employees?q='+encodeURIComponent(p.email)} onClick={()=>setSearchOpen(false)}><ListItemText primary={p.name} secondary={p.email}/></ListItemButton>)}{Array.from(results).map(asset => <ListItemButton key={asset._id} onClick={() => { setSearchOpen(false); openAsset(asset); }}>
           <ListItemText primary={asset.name} secondary={[asset.tag, asset.serial, asset.category].filter(Boolean).join(' · ')} />

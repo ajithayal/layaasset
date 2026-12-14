@@ -135,3 +135,13 @@ button:focus-visible,a:focus-visible { outline: 2px solid var(--primary); outlin
 .phase-board h2 { font-size: 1rem; overflow-wrap: anywhere; }
 .phase-board article { display:grid; gap:8px; background:var(--soft); padding:12px; border-radius:8px; margin:8px 0; overflow-wrap:anywhere; }
 @media(max-width:600px) { .scope-selectors {order:3;width:100%;} }
+
+.asset-fields { display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));padding-block:16px; }
+.asset-fields label,.asset-actions label {display:grid;gap:5px;color:var(--ink);font-size:.88rem;}
+.asset-fields input,.asset-fields select,.asset-fields textarea,.asset-actions input,.asset-actions select,.asset-tools select {border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:9px;max-width:100%;min-width:0;font:inherit;}
+.asset-fields small {color:var(--error);}
+.asset-actions,.asset-profile-header {display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:12px 0;}
+.asset-tools {margin-block:15px;}
+.asset-profile-header {position:sticky;top:68px;z-index:2;background:var(--surface);padding:12px;border:1px solid var(--line);border-radius:12px;}
+.asset-profile-header button {background:white;border:0;margin-left:auto;cursor:pointer;}
+@media(max-width:700px){.asset-profile-header{position:static;}}

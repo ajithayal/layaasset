@@ -6,7 +6,7 @@ function entry(key: string, label: string, icon: IconName | 'ShoppingCart', grou
   const target = routes.find(item => item.id === targetId);
   if (targetId && !target) throw new Error('Unknown menu destination ' + targetId);
   return { key, label, icon, group, route: '/' + key, target, children: [],
-    permission: key === 'allocation' ? 'assets.write' : target?.permission ?? 'features.read' };
+    permission: key === 'qr-barcode' ? 'assets.read' : key === 'allocation' ? 'assets.write' : target?.permission ?? 'features.read' };
 }
 export const mainMenu = [
   entry('dashboard', 'Dashboard', 'LayoutDashboard', 'Overview', 'dashboard-executive-overview'),

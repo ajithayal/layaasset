@@ -63,7 +63,8 @@ export async function listRegister(org: string, register: string, filter?: Recor
 
 type Command = { action: 'create' | 'update' | 'archive' | 'restore'; id?: string; revision?: number; values?: Record<string, string> };
 export async function writeRegister(id: string, actor: ModuleActor, command: Command,
-  checkAssets: (tags: string[], session: mongoose.ClientSession) => Promise<void>) {
+  checkAssets: (tags: string[], session: mongoose.ClientSession) => Promise<void>,
+  changed?: (tag:string,status:string,previous:string,reference:string,session:mongoose.ClientSession)=>Promise<void>) {
   const page = getModule(id);
   if (page.kind !== 'register') throw new BadRequestException('This workspace is read-only');
   const definition = registers[page.register];
@@ -82,7 +83,7 @@ export async function writeRegister(id: string, actor: ModuleActor, command: Com
   try {
     return await mongoose.connection.transaction(async session => {
       if (tags.length) await checkAssets(tags, session);
-      let record;
+      let previous='';let record;
       if (command.action === 'create') {
         [record] = await ModuleRecord.create([{ org: actor.org, register: page.register, key, values,
           createdBy: actor.email, updatedBy: actor.email }], { session });
@@ -93,6 +94,7 @@ export async function writeRegister(id: string, actor: ModuleActor, command: Com
         record = await ModuleRecord.findOne(criteria).session(session);
         if (!record) throw new NotFoundException('Record not found in this view');
         if (record.revision !== command.revision) throw new ConflictException('This record changed. Refresh and try again.');
+        previous=record.values?.get('status')||'';
         if (saving) { record.key = key; record.set('values', values); }
         if (command.action === 'archive') record.archived = true;
         if (command.action === 'restore') record.archived = false;
@@ -100,6 +102,7 @@ export async function writeRegister(id: string, actor: ModuleActor, command: Com
         record.updatedBy = actor.email;
         await record.save({ session });
       }
+      if(changed && saving && ['work','tickets'].includes(page.register) && values.assetTag && values.status!==previous)await changed(values.assetTag,values.status,previous,values.reference,session);
       await ModuleChange.create([{ org: actor.org, register: page.register, record: record._id,
         action: command.action, actor: actor.email }], { session });
       return { _id: record._id, revision: record.revision };

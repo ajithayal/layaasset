@@ -45,3 +45,9 @@ Production acceptance is pending. This navigation phase publishes route availabi
 ## Phase 1 main navigation
 
 The visible sidebar has 26 top-level entries and eight visual headings. Previous deep links remain available. The shell uses the signed-in account permissions, company/site selection, and a per-account rail preference. The seven prototype destinations now use application records. Maintenance uses work order revisions, approvals retain their existing decision rules, and asset allocation uses the audited lifecycle endpoint. Reports support an inventory JSON snapshot, CSV exports, and an atomic asset CSV import.
+
+## Phase 2 asset workflows
+
+Asset Management now opens a full registration form and deep-linked profiles. The catalog retains its quick view. Profiles include twelve tabs, a searchable audit timeline, document handling, and PDF and Excel exports. ID numbering, category fields and label defaults are configurable under System Administration. QR Code & Barcode Management opens the scanner. Mobile camera access requires a browser with camera permission and a secure context such as HTTPS or localhost.
+
+Existing seats and maintenance records are referenced from the corresponding registers. The profile includes work orders and service tickets linked by asset tag. Physical printer output depends on the installed printer and driver. The local deployment uses authenticated scan views.

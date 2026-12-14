@@ -31,3 +31,7 @@ The integration suite covers all 108 module endpoints, permission and organizati
 ## Phase 1 shell acceptance
 
 `tests/ui/phase-one.mjs` provisions isolated test accounts on the loopback Compose stack. Edge verified all 26 routes in order, a restricted employee session, manager approval by drag and drop, asset allocation, maintenance status changes, license usage, employee search, company and site filters, CSV import, report downloads, keyboard navigation, browser history and saved preferences. The separate responsive audit passed all 150 compatibility routes in both themes at seven viewport widths.
+
+## Phase 2 profile verification
+
+Run `node tests/integration/asset-profile.mjs` against the disposable local Compose stack with APP_ORIGIN and COMPOSE_PROJECT_NAME set. It creates synthetic accounts and records, exercises draft publishing, duplicate checks, concurrency, custom fields, site boundaries, approval separation, uploads, CSV and XLSX imports, QR rotation, label PDF generation, history exports, profile tabs and browser registration. UI_BROWSER_CHANNEL selects the installed browser.

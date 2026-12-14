@@ -5,11 +5,12 @@ import {
   MenuItem, Stack, TextField, ThemeProvider,
 } from '@mui/material';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Layers3 } from 'lucide-react';
 import { mainEntry } from './main-menu';
 import { icons } from './sidebar';
 import PhaseTools, { LicenseUsage } from './phase-tools';
+import { ProfileArea, AssetTools } from './profile-area';
 import ModuleWorkspace from './module-workspace';
 import Catalog, { AssetStatus, type Asset } from './catalog';
 import { DetailDrawer, Feedback } from './interaction';
@@ -56,7 +57,9 @@ export default function Workspace() {
     return () => { active = false; };
   }, [user]);
   const path = usePathname();
-  const entry = mainEntry(path);
+  const router = useRouter();
+  const profileRoute=path.startsWith('/asset-management/') || path.startsWith('/a/');
+  const entry = mainEntry(profileRoute ? '/asset-management' : path);
   const menu = entry ? entry.target : menuForPath(path);
   const PageIcon = icons[entry?.icon ?? 'Monitor'];
   const group = navigation.find(item => item.id === (menu?.parentId ?? menu?.id));
@@ -163,23 +166,26 @@ export default function Workspace() {
           <label>Site<select value={site} onChange={e=>{sessionStorage.setItem(user.email+'.site',e.target.value);setSite(e.target.value);}}><option value="">All sites</option>
           {Array.from(new Set(options.filter(o=>!company || o.company===company).map(o=>o.site).filter(Boolean))).sort().map(v=><option key={v}>{v}</option>)}</select></label></div>}
         <WorkspaceControls email={user.email} role={user.role} permissions={user.permissions} api={api}
-          authTheme={authTheme} logout={logout} openAsset={openAsset} /></header>
+          authTheme={authTheme} logout={logout} openAsset={asset=>router.push('/asset-management/'+encodeURIComponent(asset.assetId||asset._id))} /></header>
         <div id="main-content" tabIndex={-1}>{error && !screen && errorBanner}
         {!allowed ? <main className="main"><Alert severity="warning">You do not have permission to open this page.</Alert></main>
+          : profileRoute || entry?.key === 'qr-barcode' ? <ProfileArea key={path+company+site} path={path} api={api} permissions={user.permissions} company={company} site={site} email={user.email}/>
           : entry && !entry.target ? <main className="main"><PageIcon aria-hidden="true"/><h1>{entry.label}</h1><p>Module planned for next phase</p></main>
           : entry && ['allocation','maintenance','approvals','reports'].includes(entry.key) ? <PhaseTools key={entry.key} entry={entry.key} title={entry.label} api={api} email={user.email} permissions={user.permissions}/>
+          : entry?.key==='admin' ? <><Button component={Link} href="/asset-management/settings">Asset categories and label settings</Button><ModuleWorkspace route="system-system-health" title={section} api={api}/></>
           : screen === 'status' ? <ModuleWorkspace key={menu?.id} route={menu?.parentId ? menu.id : navigation.find(item => item.id === menu?.id)!.children[0].id}
             title={section} api={api} />
           : screen === 'equipment' ? <Equipment key={menu?.id} api={api} email={user.email} manage={permission('equipment.manage')} label={menu?.parentId ? section : 'My Requests'} />
           : screen === 'employees' || screen === 'invoices' ? <Records key={menu?.id} api={api} label={section} invoices={screen === 'invoices'} />
           : screen === 'audit' ? <Audits api={api} email={user.email} activeLabel={entry ? undefined : menu?.parentId ? menu.label : undefined} /> : <main className="main"><div className="intro"><div><h1>{section}</h1>
           <p>{screen === 'dashboard' ? 'Track inventory and assignment status.' : 'Register assets and manage their lifecycle.'}</p></div>
-          {writable && <Button variant="contained" onClick={() => { setError(''); setCreating(true); }}>Add asset</Button>}
+          {writable && entry?.key === 'asset-management' ? <Button variant="contained" component={Link} href="/asset-management/new">Add asset</Button> : writable && <Button variant="contained" onClick={() => { setError(''); setCreating(true); }}>Add asset</Button>}
         </div>
         {!creating && !selected && errorBanner}
         {screen === 'dashboard' && <Dashboard assets={assets} counts={counts} pending={pendingInventory} permissions={user.permissions} api={api} />}
         {screen === 'dashboard' && permission('features.read') && <LicenseUsage api={api}/>}
-        <Catalog assets={visibleAssets} pending={pendingInventory} search={search} setSearch={setSearch} open={openAsset} /></main>}</div>
+        {entry?.key==='asset-management' && <AssetTools api={api} writable={writable}/>}
+        <Catalog api={api} company={company} site={site} assets={visibleAssets} pending={pendingInventory} search={search} setSearch={setSearch} open={openAsset} /></main>}</div>
       </div>
       <Dialog open={creating} onClose={() => { if (!busy) setCreating(false); }} fullWidth maxWidth="sm">
         <form onSubmit={event => submit(event, async fields => {
@@ -195,7 +201,7 @@ export default function Workspace() {
         {selected && <form onSubmit={event => submit(event, async fields => {
           await api('assets/' + selected._id + '/transition', { ...fields, status: target, expected: selected.status });
           setSelected(null); await refresh(); setNotice('Asset status updated.');
-        })}><DialogTitle>{selected.name}</DialogTitle><DialogContent><Stack spacing={2} sx={{ pt: 1 }}>
+        })}><DialogTitle>{selected.name}</DialogTitle><Button component={Link} href={'/asset-management/'+encodeURIComponent(selected.assetId||selected._id)}>Open full profile</Button><DialogContent><Stack spacing={2} sx={{ pt: 1 }}>
           {errorBanner}
           <Tabs value={detailTab} variant="scrollable" onChange={(_, value: string) => setDetailTab(value)} aria-label="Asset details">
             <Tab label="Overview" value="overview" /><Tab label="Assignment" value="assignment" /><Tab label="History" value="history" />
