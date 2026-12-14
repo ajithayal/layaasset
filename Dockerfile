@@ -1,8 +1,11 @@
 FROM node:26-bookworm-slim AS build
 WORKDIR /srv
 RUN npm install --global pnpm@11.25.0
-COPY . .
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
 RUN pnpm install --frozen-lockfile
+COPY . .
 ARG SERVICE
 RUN pnpm --filter @layaasset/${SERVICE} build
 

@@ -58,8 +58,8 @@ export function processEquipment(Asset: typeof AssetModel, History: typeof Histo
   return mongoose.connection.transaction(async session => {
     const request = await EquipmentRequest.findOne({ ...equipmentSelector(user), _id: id }).session(session);
     if (!request) throw new NotFoundException('Request not found');
-    const previous = request.previous ? await Asset.findOne({ org: user.org, _id: request.previous }).session(session) : null;
-    const reserved = request.reserved ? await Asset.findOne({ org: user.org, _id: request.reserved }).session(session) : null;
+    const previous = request.previous ? await Asset.findOne({ org: user.org, _id: request.previous }).select('+details').session(session) : null;
+    const reserved = request.reserved ? await Asset.findOne({ org: user.org, _id: request.reserved }).select('+details').session(session) : null;
     const by = user.email;
     const decision = input.action === 'approve' || input.action === 'reject' || input.action === 'changes';
     if (decision) {
@@ -134,6 +134,10 @@ export function processEquipment(Asset: typeof AssetModel, History: typeof Histo
         previous.status = request.returnStatus;
         previous.assignee = undefined;
         previous.issuedEquipment = [];
+        previous.version=(previous.version||0)+1;previous.updatedBy=by;
+        previous.details?.delete('holder');previous.details?.delete('assignTo');
+        const {assignments}=await import('./profile.js');
+        await assignments.updateOne({org:user.org,asset:previous._id,returned:null},{returned:new Date()},{session});
         await previous.save({ session });
         await History.create([{ org: user.org, asset: previous._id, previous: 'assigned', status: previous.status,
           previousAssignee: by, actor: by, reason: 'Equipment return ' + id }], { session });
@@ -146,6 +150,9 @@ export function processEquipment(Asset: typeof AssetModel, History: typeof Histo
         reserved.status = 'assigned';
         reserved.assignee = by;
         reserved.issuedEquipment = [...request.issued];
+        reserved.version=(reserved.version||0)+1;reserved.updatedBy=by;reserved.set('details.holder',by);reserved.set('details.assignTo','Employee');
+        const {assignments}=await import('./profile.js');
+        await assignments.create([{org:user.org,asset:reserved._id,holder:by,type:'Employee',from:new Date(),createdBy:by,company:reserved.company,site:reserved.site}],{session});
         reserved.reservation = undefined;
         await reserved.save({ session });
         await History.create([{ org: user.org, asset: reserved._id, previous: 'available', status: 'assigned',
@@ -154,6 +161,10 @@ export function processEquipment(Asset: typeof AssetModel, History: typeof Histo
       request.stage = 'completed';
       request.acknowledgedAt = new Date();
       request.documentVersion = 1;
+    }
+    if(decision && previous)await History.create([{org:user.org,asset:previous._id,company:previous.company,site:previous.site,status:previous.status,actor:by,action:'APPROVAL_DECISION',reason:input.note||input.action,changes:[{field:'approval',oldValue:'Pending',newValue:input.action}]}],{session});
+    if(request.stage==='completed' && request.kind==='replacement' && previous && reserved){
+      for(const item of [previous,reserved])await History.create([{org:user.org,asset:item._id,company:item.company,site:item.site,status:item.status,actor:by,action:'REPLACED',reason:'Equipment replacement '+id,changes:[{field:'issued asset',oldValue:previous.tag,newValue:reserved.tag}]}],{session});
     }
     request.events.push({ stage: request.stage, actor: by, note: input.note, at: new Date() });
     await request.save({ session });
