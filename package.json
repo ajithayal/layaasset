@@ -9,11 +9,13 @@
   "scripts": {
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test && node --test tests/unit/navigation.test.mjs",
-    "test:integration": "node tests/integration/inventory.mjs"
+    "test": "pnpm -r test && node --test tests/unit/*.test.mjs",
+    "test:integration": "node tests/integration/inventory.mjs",
+    "test:ui": "node tests/ui/audit.mjs"
   },
   "devDependencies": {
     "@types/node": "24.10.1",
+    "playwright": "1.65.2",
     "typescript": "5.9.3"
   }
 }

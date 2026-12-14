@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const origin = process.env.APP_ORIGIN ?? 'http://127.0.0.1:8081';
+assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/, 'Use the isolated loopback deployment');
+const email = process.env.UI_TEST_EMAIL;
+const password = process.env.UI_TEST_PASSWORD;
+assert.ok(email && password, 'Supply a test administrator account');
+const browser = await chromium.launch(process.env.UI_BROWSER_CHANNEL ? { channel: process.env.UI_BROWSER_CHANNEL } : {});
+const page = await browser.newPage({ baseURL: origin, viewport: { width: 1440, height: 900 } });
+const find = (role, name) => page.getByRole(role, { name, exact: true });
+const suffix = Date.now();
+const label = 'Browser QA Company ' + suffix;
+try {
+  await page.goto('/organization/companies');
+  await find('textbox', 'Username or email').fill(email);
+  await find('textbox', 'Password').fill(password);
+  await find('button', 'Sign in').click();
+  await find('button', 'Add record').click();
+  await find('textbox', 'Reference').fill('QA-' + suffix);
+  await find('textbox', 'Name').fill(label);
+  await find('button', 'Save record').click();
+  await find('gridcell', label).waitFor();
+  await page.reload();
+  await find('gridcell', label).waitFor();
+  const row = page.getByRole('row').filter({ has: find('gridcell', label) });
+  await row.getByRole('button', { name: 'View', exact: true }).click();
+  await find('dialog', 'Record details').getByRole('button', { name: 'Archive', exact: true }).click();
+  await find('button', 'Confirm').click();
+  await find('gridcell', label).waitFor({ state: 'hidden' });
+  await find('button', 'Show archived').click();
+  await find('gridcell', label).waitFor();
+  await page.goto('/system/system-health');
+  await find('gridcell', 'Connected').waitFor();
+  await page.goto('/system/job-queue');
+  await page.getByText('The worker and queue provider are pending.', { exact: true }).waitFor();
+  await page.goto('/administration/company-branding');
+  await page.getByText('Draft workspace. Do not enter passwords, keys, or tokens.', { exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  console.log('Module browser smoke passed for record creation, reload persistence, archive, live data, status and mobile layout.');
+} finally { await browser.close(); }
