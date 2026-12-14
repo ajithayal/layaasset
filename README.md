@@ -28,7 +28,9 @@ The Compose configuration is for loopback development. Review [deployment](docs/
 
 Run the private stack with `docker compose up --build -d --wait` and open the configured loopback port (8080 by default). Administrator setup is described above.
 
-The 26 main entries live in `apps/web/app/main-menu.ts`. Each entry supplies a route key, label, Lucide icon, visual group, permission and an empty children array. A target connects the entry to an existing workspace. Entries without a target display their planned state. Previous bookmarks continue to resolve through `navigation.ts`. The sidebar renders permitted children recursively when Phase 2 is approved. Register each new destination with the Next route generator and enforce its permission at the API endpoint.
+The 26 main entries live in `apps/web/app/main-menu.ts`. The sidebar groups the permitted children from `navigation.ts` beneath these entries. Use the arrow beside a parent to expand it, the search icon beside the logo to filter menus, or Ctrl+K / Command+K to search inventory. The route generator retains previous bookmarks. Enforce each new permission at the API boundary.
+
+The shared palette, type and MUI component styles live in `apps/web/app/design-system.ts`. Responsive layout, navigation, charts and native controls use `apps/web/app/globals.css`. Golos Text ships locally with its OFL license in `apps/web/public/branding/golos-text`. The login portrait is an original generated image. The application uses local assets and Lucide icons.
 
 The Next shell, boards, and report controls are in `apps/web/app`. The authenticated REST controllers and organization-scoped MongoDB models are in `apps/api/src`. Company and site select assets within the signed-in organization. Older assets without these fields are visible under All companies and All sites.
 

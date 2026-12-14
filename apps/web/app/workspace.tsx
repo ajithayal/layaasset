@@ -1,12 +1,12 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  Alert, Breadcrumbs, Button, CircularProgress, CssBaseline, Dialog, DialogActions, DialogContent, DialogTitle, Tab, Tabs,
+  Alert, Breadcrumbs, Button, IconButton, Tooltip, CircularProgress, CssBaseline, Dialog, DialogActions, DialogContent, DialogTitle, Tab, Tabs,
   MenuItem, Stack, TextField, ThemeProvider,
 } from '@mui/material';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Layers3 } from 'lucide-react';
+import { Eye, EyeOff, Mail, CirclePlus, ChevronRight, RefreshCw } from 'lucide-react';
 import { mainEntry } from './main-menu';
 import { icons } from './sidebar';
 import PhaseTools, { LicenseUsage } from './phase-tools';
@@ -74,6 +74,7 @@ export default function Workspace() {
   const section = entry?.label ?? (screen === 'dashboard' ? 'Overview' : menu?.label ?? 'Workspace');
   const [assets, setAssets] = useState<Asset[]>([]);
   const [counts, setCounts] = useState<Count[]>([]);
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [creating, setCreating] = useState(false);
@@ -141,33 +142,39 @@ export default function Workspace() {
   const pendingInventory = !inventoryLoaded && !error;
   return <ThemeProvider theme={theme}><CssBaseline />{user === undefined ?
     <div className="login-page" data-theme={mode}><Stack spacing={2} sx={{ alignItems: 'center' }}><Brand /><CircularProgress aria-label="Loading LayaAsset" /></Stack></div> : !user ?
-    <main className="login-page" data-theme={mode}><div className="login-art" aria-hidden="true"><Layers3 size={100} /></div><form className="login panel" onSubmit={event => submit(event, async fields => {
+    <main className="login-page" data-theme={mode}><Brand showVersion /><div className="login-art" aria-hidden="true" /><form className="login" onSubmit={event => submit(event, async fields => {
       setUser(await api<User>('auth/login', fields));
+      setShowPassword(false);
     })}>
-      <Brand /><h1>Sign in</h1><p>Access your organization’s asset inventory.</p>{errorBanner}
-      <TextField autoComplete="username" label="Username or email" name="email" required />
-      <TextField autoComplete="current-password" label="Password" name="password" type="password" required />
+      <h1>Sign in</h1><p>Access your organization’s asset inventory.</p>{errorBanner}
+      <label htmlFor="login-user">Username or email</label>
+      <TextField size="small" id="login-user" autoComplete="username" name="email" required
+        slotProps={{input: { endAdornment: <Mail size={16} /> }}} />
+      <label htmlFor="login-password">Password</label>
+      <TextField size="small" id="login-password" autoComplete="current-password" name="password" type={showPassword ? 'text' : 'password'} required
+        slotProps={{input: { endAdornment: <IconButton edge="end" aria-label={showPassword ? 'Hide password' : 'Show password'}
+          onClick={() => setShowPassword(value => !value)}>{showPassword ? <Eye size={16}/> : <EyeOff size={16}/>}</IconButton> }}} />
       <Button variant="contained" type="submit" disabled={busy}>Sign in</Button>
-    </form></main> :
+    </form><small>© {new Date().getFullYear()} LayaAsset</small></main> :
     <div className={'workspace' + (sidebar === 'compact' ? ' workspace-compact' : '')} data-theme={mode}>
       <a className="skip-link" href="#main-content">Skip to content</a>
       <aside className="sidebar"><Sidebar current={menu} permissions={user.permissions} compact={sidebar === 'compact'}
         toggleCompact={() => setSidebar(sidebar === 'compact' ? 'expanded' : 'compact')} /></aside>
       <div className="content"><header className="topbar">
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <MobileSidebar current={menu} permissions={user.permissions} />
-          <Breadcrumbs aria-label="Breadcrumb">
-            {entry && allowed && <span>{entry.label}</span>}{!entry && allowed && group && <Link href={group.path}>{group.label}</Link>}
-            <span>{!entry && allowed && menu?.parentId ? menu.label : allowed ? '' : 'Workspace'}</span>
-          </Breadcrumbs>
-        </Stack>
-        {permission('assets.read') && <div className="scope-selectors"><label>Company<select value={company} onChange={e => { sessionStorage.setItem(user.email+'.company',e.target.value); sessionStorage.removeItem(user.email+'.site'); setCompany(e.target.value); setSite(''); }}>
+        <MobileSidebar current={menu} permissions={user.permissions} />
+        {permission('assets.read') && <div className="scope-selectors"><label><span>Company</span><select value={company} onChange={e => { sessionStorage.setItem(user.email+'.company',e.target.value); sessionStorage.removeItem(user.email+'.site'); setCompany(e.target.value); setSite(''); }}>
           <option value="">All companies</option>{Array.from(new Set(options.map(o=>o.company).filter(Boolean))).sort().map(v=><option key={v}>{v}</option>)}</select></label>
-          <label>Site<select value={site} onChange={e=>{sessionStorage.setItem(user.email+'.site',e.target.value);setSite(e.target.value);}}><option value="">All sites</option>
+          <label><span>Site</span><select value={site} onChange={e=>{sessionStorage.setItem(user.email+'.site',e.target.value);setSite(e.target.value);}}><option value="">All sites</option>
           {Array.from(new Set(options.filter(o=>!company || o.company===company).map(o=>o.site).filter(Boolean))).sort().map(v=><option key={v}>{v}</option>)}</select></label></div>}
         <WorkspaceControls email={user.email} role={user.role} permissions={user.permissions} api={api}
           authTheme={authTheme} logout={logout} openAsset={asset=>router.push('/asset-management/'+encodeURIComponent(asset.assetId||asset._id))} /></header>
-        <div id="main-content" tabIndex={-1}>{error && !screen && errorBanner}
+        <div id="main-content" tabIndex={-1}>
+        {allowed && screen !== 'dashboard' && <Breadcrumbs className="page-trail" aria-label="Breadcrumb" separator={<ChevronRight size={13} />}>
+          {permission('dashboard.read') && <Link href="/dashboard">Home</Link>}
+          {!entry && group && menu?.parentId && <Link href={group.path}>{group.label}</Link>}
+          {profileRoute && <Link href="/asset-management">Asset Management</Link>}
+          <span>{path === '/asset-management/new' ? 'Add asset' : path === '/asset-management/settings' ? 'Settings' : profileRoute ? 'Asset profile' : section}</span>
+        </Breadcrumbs>}{error && !screen && errorBanner}
         {!allowed ? <main className="main"><Alert severity="warning">You do not have permission to open this page.</Alert></main>
           : profileRoute || entry?.key === 'qr-barcode' ? <ProfileArea key={path+company+site} path={path} api={api} permissions={user.permissions} company={company} site={site} email={user.email}/>
           : entry && !entry.target ? <main className="main"><PageIcon aria-hidden="true"/><h1>{entry.label}</h1><p>Module planned for next phase</p></main>
@@ -178,14 +185,18 @@ export default function Workspace() {
           : screen === 'equipment' ? <Equipment key={menu?.id} api={api} email={user.email} manage={permission('equipment.manage')} label={menu?.parentId ? section : 'My Requests'} />
           : screen === 'employees' || screen === 'invoices' ? <Records key={menu?.id} api={api} label={section} invoices={screen === 'invoices'} />
           : screen === 'audit' ? <Audits api={api} email={user.email} activeLabel={entry ? undefined : menu?.parentId ? menu.label : undefined} /> : <main className="main"><div className="intro"><div><h1>{section}</h1>
-          <p>{screen === 'dashboard' ? 'Track inventory and assignment status.' : 'Register assets and manage their lifecycle.'}</p></div>
-          {writable && entry?.key === 'asset-management' ? <Button variant="contained" component={Link} href="/asset-management/new">Add asset</Button> : writable && <Button variant="contained" onClick={() => { setError(''); setCreating(true); }}>Add asset</Button>}
+          </div>
+          <div className="page-actions">
+          {screen === 'dashboard' && <Tooltip title="Refresh inventory"><IconButton aria-label="Refresh inventory"
+            onClick={() => refresh().catch(cause => setError(cause.message))}><RefreshCw size={16}/></IconButton></Tooltip>}
+          {writable && entry?.key === 'asset-management' ? <Button startIcon={<CirclePlus size={16}/>} variant="contained" component={Link} href="/asset-management/new">Add asset</Button> : writable && <Button startIcon={<CirclePlus size={16} />} variant="contained" onClick={() => { setError(''); setCreating(true); }}>Add asset</Button>}</div>
         </div>
         {!creating && !selected && errorBanner}
         {screen === 'dashboard' && <Dashboard assets={assets} counts={counts} pending={pendingInventory} permissions={user.permissions} api={api} />}
         {screen === 'dashboard' && permission('features.read') && <LicenseUsage api={api}/>}
         {entry?.key==='asset-management' && <AssetTools api={api} writable={writable}/>}
         <Catalog api={api} company={company} site={site} assets={visibleAssets} pending={pendingInventory} search={search} setSearch={setSearch} open={openAsset} /></main>}</div>
+        <footer className="workspace-footer">© {new Date().getFullYear()} LayaAsset <span>Enterprise IT Asset Management</span></footer>
       </div>
       <Dialog open={creating} onClose={() => { if (!busy) setCreating(false); }} fullWidth maxWidth="sm">
         <form onSubmit={event => submit(event, async fields => {

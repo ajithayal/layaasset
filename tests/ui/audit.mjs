@@ -15,6 +15,7 @@ const widths = [1920, 1440, 1280, 1024, 768, 390, 360];
 const browser = await chromium.launch(process.env.UI_BROWSER_CHANNEL ? { channel: process.env.UI_BROWSER_CHANNEL } : {});
 const results = [];
 const pending = [...routes];
+let expectedRouteCount = routes.length;
 const groupNames = new Map(navigation.map(group => [group.id, group.label]));
 const loginErrors = [];
 try {
@@ -29,9 +30,32 @@ try {
   await login.getByRole('heading', { name: 'Sign in' }).waitFor();
   await login.screenshot({ path: resolve(output, 'after-login.png') });
   await login.getByRole('textbox', { name: 'Username or email' }).fill(email);
-  await login.getByRole('textbox', { name: 'Password', exact: true }).fill(password);
+  await login.getByLabel('Password', { exact: true }).fill(password);
   await login.getByRole('button', { name: 'Sign in' }).click();
   await login.getByRole('heading', { name: 'Dashboard' }).waitFor();
+  await login.getByRole('button', { name: 'Search menu', exact: true }).click();
+  const menuSearch = login.getByRole('textbox', { name: 'Search menu' });
+  await menuSearch.fill('Laptop Replacement');
+  await login.getByRole('link', { name: 'Laptop Replacement', exact: true }).waitFor();
+  await menuSearch.fill('');
+  await login.getByRole('button', { name: 'Search menu', exact: true }).click();
+  const primaryLinks = await login.locator('.sidebar .group-toggle').evaluateAll(links =>
+    links.map(link => ({ path: link.pathname, label: link.getAttribute('aria-label') })));
+  assert.equal(primaryLinks.length, 26);
+  const extraPages = [
+    ...primaryLinks,
+    { path: '/asset-management/new', label: 'Add asset' },
+    { path: '/asset-management/settings', label: 'Asset settings' },
+    { path: '/', label: 'Home' },
+    { path: '/overview', label: 'Overview' },
+  ];
+  for (const { path, label } of extraPages) {
+    if (pending.some(route => route.path === path)) continue;
+    const id = 'workspace-' + (path.slice(1).replaceAll('/', '-') || 'home');
+    groupNames.set(id, 'Workspace');
+    pending.push({ id, path, label, status: 'See implementation status' });
+  }
+  expectedRouteCount = pending.length;
   const storageState = await setup.storageState();
   await setup.close();
   async function worker() {
@@ -124,5 +148,5 @@ try {
   console.log(JSON.stringify({ checked: results.length, failed: failed.map(route => ({
     url: route.url, issues: route.issues, consoleErrors: route.consoleErrors, apiErrors: route.apiErrors,
   })) }, null, 2));
-  if (results.length !== routes.length || failed.length || loginErrors.length) process.exitCode = 1;
+  if (results.length !== expectedRouteCount || failed.length || loginErrors.length) process.exitCode = 1;
 }

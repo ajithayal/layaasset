@@ -22,7 +22,16 @@ try {
   const nav=page.getByRole('navigation',{name:'Main navigation'});
   await nav.waitFor();
   const keys='dashboard asset-management qr-barcode employees allocation inventory network cloud software-licenses procurement invoices vendors warranty-amc maintenance service-desk approvals audit finance disposal organization documents notifications integrations reports security admin'.split(' ');
-  assert.deepEqual(await nav.locator('a').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),keys.map(k=>'/'+k));
+  assert.deepEqual(await nav.locator('a.group-toggle').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),keys.map(k=>'/'+k));
+  await page.getByRole('group', { name: 'Group assets by' }).getByRole('button', { name: /^site$/i }).click();
+  await page.getByRole('heading', { name: 'Assets by site' }).waitFor();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('dialog', { name: 'Find an asset' }).waitFor();
+  await page.keyboard.press('Escape');
+  await nav.getByRole('button',{name:'Toggle Asset Management',exact:true}).click();
+  await nav.getByRole('link',{name:'Laptop Issue',exact:true}).click();
+  await page.waitForURL('**/assets/laptop-issue');
+  await page.locator('main h1').waitFor();
   for(const key of keys){
     await nav.locator('a[href="/'+key+'"]').click();
     await page.waitForURL('**/'+key);
@@ -48,6 +57,9 @@ try {
     const restricted=await staff.newPage(); await restricted.goto('/admin');
     await restricted.getByText('You do not have permission to open this page.').waitFor();
     assert.equal(await restricted.getByRole('link',{name:'System Administration'}).count(),0);
+    await restricted.getByRole('button', { name: 'Toggle Approval & Workflow Management' }).click();
+    await restricted.getByRole('link', { name: 'Laptop Issue', exact: true }).waitFor();
+    assert.equal(await restricted.getByRole('link', { name: 'All Assets' }).count(), 0);
   } finally {await staff.close();}
   await nav.locator('a[href="/approvals"]').click();
   const queue=page.locator('.phase-board section').filter({has:page.getByRole('heading',{name:'Pending IT',exact:true})});

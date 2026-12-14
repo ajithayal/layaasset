@@ -4,11 +4,11 @@ import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Collapse, Drawer, IconButton, TextField, Tooltip } from '@mui/material';
-import { ArrowLeftRight, Bell, Boxes, ChartNoAxesCombined, ChevronDown, ClipboardCheck, FileKey,
+import { ArrowLeftRight, Bell, Boxes, ChartNoAxesCombined, ChevronDown, Search, ClipboardCheck, FileKey,
   Headset, LayoutDashboard, Menu as MenuIcon, Monitor, Network, PanelLeftClose, PanelLeftOpen,
   ScanBarcode, Server, Settings, ShieldCheck, ShoppingCart, Users, Wrench } from 'lucide-react';
-import type { Menu } from './navigation';
-import { mainMenu, type Entry } from './main-menu';
+import { visibleMenu, type Menu } from './navigation';
+import { mainMenu } from './main-menu';
 import { usePathname } from 'next/navigation';
 import { version } from '../package.json';
 
@@ -46,31 +46,62 @@ export function Sidebar({ current, permissions, compact = false, toggleCompact, 
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const path = usePathname();
-  const active = mainMenu.find(item => item.route === path) ?? mainMenu.find(item => item.target?.id === current?.id || item.target?.parentId === current?.parentId);
-  const groups = mainMenu.filter(item => permissions.includes(item.permission) && item.label.toLowerCase().includes(query.trim().toLowerCase()));
-  function renderEntry(item: Entry) {
-    const Icon = icons[item.icon];
-    const children = item.children.filter(child => permissions.includes(child.permission));
-    const selected = item.route === path || (!mainMenu.some(link => link.route === path) && active?.key === item.key);
-    return <div key={item.key}><Tooltip title={compact ? item.label : ''} placement="right">
-      <Link href={item.route} onClick={close} className="group-toggle" aria-label={item.label} aria-current={selected ? 'page' : undefined} data-active={selected}>
-        <Icon size={18} aria-hidden="true" />{!compact && <span>{item.label}</span>}</Link></Tooltip>
-      {children.length > 0 && <><button aria-label={'Toggle ' + item.label} aria-expanded={!!expanded[item.key]}
-        onClick={() => setExpanded(state => ({ ...state, [item.key]: !state[item.key] }))}><ChevronDown size={16}/></button>
-        <Collapse in={!!expanded[item.key]} unmountOnExit>{children.map(renderEntry)}</Collapse></>}</div>;
-  }
+  const [searching, setSearching] = useState(false);
+  const owners: Record<string, string> = {
+    dashboard: 'dashboard', assets: permissions.includes('assets.read') ? 'asset-management' : 'approvals', infrastructure: 'cloud', network: 'network',
+    software: 'software-licenses', inventory: 'inventory', invoices: 'invoices', organization: permissions.includes('features.read') ? 'organization' : 'employees',
+    maintenance: 'maintenance', 'service-desk': 'service-desk', approvals: 'approvals', audits: 'audit',
+    reports: 'reports', 'import-export': 'reports', notifications: 'notifications',
+    administration: 'security', system: 'admin',
+  };
+  const visible = visibleMenu(permissions);
+  const term = compact ? '' : query.trim().toLowerCase();
+  const groups = mainMenu.filter(item => permissions.includes(item.permission)).map(item => {
+    const matches = item.label.toLowerCase().includes(term);
+    const children = visible.filter(group => owners[group.id] === item.key)
+      .flatMap(group => group.children).filter(child => matches || child.label.toLowerCase().includes(term));
+    return { ...item, matches, children };
+  }).filter(item => item.matches || item.children.length);
+  const highlightedPath = path === '/asset-management/new' ? '/assets/add-asset' : path;
+  const activeKey = mainMenu.find(item => item.route === path)?.key ??
+    (current && owners[current.parentId ?? current.id]);
   return <div className={'enterprise-nav' + (compact ? ' enterprise-nav-compact' : '')}>
-    <div className="sidebar-header"><Brand compact={compact} showVersion />
+    <div className="sidebar-header"><Brand compact={compact} />
+      {!compact && <Tooltip title="Search menu"><IconButton className="menu-search-toggle" aria-label="Search menu" aria-expanded={searching}
+        onClick={() => { setSearching(!searching); setQuery(''); }}><Search size={15}/></IconButton></Tooltip>}
       {toggleCompact && <Tooltip title={compact ? 'Expand sidebar' : 'Collapse sidebar'}>
         <IconButton color="inherit" aria-label={compact ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggleCompact}>
           {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </IconButton></Tooltip>}</div>
-    {!compact && <div className="sidebar-search"><TextField size="small" fullWidth label="Search menu" value={query}
+    {!compact && searching && <div className="sidebar-search"><TextField autoFocus size="small" fullWidth label="Search menu" value={query}
       onChange={event => setQuery(event.target.value)} /></div>}
     <nav aria-label="Main navigation" className="sidebar-scroll">
-      {groups.map((item, index) => <div key={item.key}>
-        {!compact && groups[index - 1]?.group !== item.group && <div className="nav-section-title">{item.group}</div>}
-        {renderEntry(item)}</div>)}
+      {groups.map((item, index) => {
+        const Icon = icons[item.icon];
+        const selected = activeKey === item.key;
+        const open = Boolean(term) || (expanded[item.key] ?? (selected && (item.key === 'dashboard' || path !== item.route)));
+        return <div className="menu-group" key={item.key}>
+          {!compact && groups[index - 1]?.group !== item.group && <div className="nav-section-title">{item.group}</div>}
+          <div className="nav-row" data-active={selected}>
+            <Tooltip title={compact ? item.label : ''} placement="right">
+              <Link prefetch={false} href={item.route} onClick={close} className="group-toggle" aria-label={item.label}
+                aria-current={selected && !item.children.some(child => child.path === path) ? 'page' : undefined}>
+                <Icon size={16} aria-hidden="true" />{!compact && <span>{item.label}</span>}
+              </Link>
+            </Tooltip>
+            {!compact && item.children.length > 0 && <button aria-label={'Toggle ' + item.label} aria-expanded={open}
+              onClick={() => { setQuery(''); setExpanded(state => ({ ...state, [item.key]: !open })); }}><ChevronDown size={14}/></button>}
+          </div>
+          {!compact && item.children.length > 0 && <Collapse in={open} unmountOnExit>
+            <div className="submenu">{item.children.map(child =>
+              <Link prefetch={false} key={child.id} className="submenu-link" href={child.path} onClick={close}
+                aria-current={child.path === path ? 'page' : undefined}
+                data-current={child.path === highlightedPath || (selected && path === item.route && item.target?.id === child.id)}>
+                {child.label}
+              </Link>)}</div>
+          </Collapse>}
+        </div>;
+      })}
       {!groups.length && !compact && <p className="menu-empty">No menus match your access or search.</p>}
     </nav>
   </div>;

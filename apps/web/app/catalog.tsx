@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Button, Chip, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Skeleton } from '@mui/material';
 import { DataGrid, type GridColDef, type GridDensity } from '@mui/x-data-grid';
-import { AppWindow, LayoutGrid, List, Monitor, SearchX } from 'lucide-react';
+import { AppWindow, LayoutGrid, List, Monitor, SearchX, Barcode, MapPin, UserRound } from 'lucide-react';
 import { usePreference } from './sidebar';
 
 export type Asset = {
@@ -63,7 +63,7 @@ export default function Catalog({ assets, pending, search, setSearch, open,api,c
     { field: 'actions', headerName: 'Details', sortable: false, filterable: false, disableExport: true, width: 94,
       renderCell: ({ row }) => <Button size="small" onClick={() => open(row)}>View</Button> },
   ];
-  return <section className="panel">
+  return <section className="catalog">
     <header className="panel-header"><div><h2>Asset inventory</h2><p className="muted">{pending ? 'Loading inventory' : shown.length + ' matching assets'}</p></div>
       <ToggleButtonGroup value={view} exclusive size="small" aria-label="Inventory view"
         onChange={(_, value: 'cards' | 'list' | null) => { if (value) setView(value); }}>
@@ -92,13 +92,15 @@ export default function Catalog({ assets, pending, search, setSearch, open,api,c
       <div className="catalog-cards">{[0, 1, 2].map(key => <Skeleton key={key} variant="rounded" height={140} />)}</div> : shown.length ?
       <><div className="catalog-cards">
         {shown.slice(page * pageSize, (page + 1) * pageSize).map(asset => <article className="asset-card" key={asset._id}>
-          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div className="asset-icon">{/laptop|desktop|monitor/i.test(asset.category) ? <Monitor size={21} /> : <AppWindow size={21} />}</div>
-            <AssetStatus asset={asset} />
-          </Stack>
-          <div><h3><Link href={'/asset-management/'+encodeURIComponent(asset.assetId||asset._id)}>{asset.name}</Link></h3><p className="muted">{asset.tag} · {asset.category}</p></div>
-          <p className="subtle-text">{[asset.serial, asset.location, asset.assignee].filter(Boolean).join(' · ') || 'No serial, location, or assignee recorded.'}</p>
-          <Button variant="outlined" onClick={() => open(asset)}>View details</Button>
+          <header>
+            <div className="asset-icon">{/laptop|desktop|monitor/i.test(asset.category) ? <Monitor size={20} /> : <AppWindow size={20} />}</div>
+            <div><h3><Link href={'/asset-management/'+encodeURIComponent(asset.assetId||asset._id)}>{asset.name}</Link></h3>
+              <p className="muted">{asset.tag} · {asset.category}</p></div>
+          </header>
+          <p><Barcode size={15}/>{asset.serial || 'No serial number'}</p>
+          <p><MapPin size={15}/>{asset.location || asset.site || 'No location'}</p>
+          <p><UserRound size={15}/>{asset.assignee || 'Unassigned'}</p>
+          <footer><AssetStatus asset={asset} /><Button size="small" onClick={() => open(asset)}>View details</Button></footer>
         </article>)}
       </div>{shown.length > pageSize && <div className="panel-header"><span>Page {page + 1} of {Math.ceil(shown.length / pageSize)}</span>
         <Stack direction="row" spacing={1}><Button disabled={page === 0} onClick={() => setCardPage(page - 1)}>Previous</Button>

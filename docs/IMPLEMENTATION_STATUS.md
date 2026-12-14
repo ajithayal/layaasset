@@ -1,5 +1,11 @@
 # Implementation status
 
+## Presentation update
+
+The frontend uses a compact light and dark workspace with expandable permission-filtered navigation, responsive search and scope controls, asset charts, inventory cards, tables and forms. Dashboard bars use the loaded inventory. The status ring and total use the existing dashboard aggregation. The control above the bars switches between category, location and site. The design update builds on the asset-profile branch.
+
+The 26 main destinations and 150 navigation paths overlap. Route rendering checks include the existing planned workspaces. Their implementation status is tracked separately from presentation coverage.
+
 ## Implemented on develop
 
 - New MIT-licensed monorepo with the original upstream history of the LayaAsset repository.
