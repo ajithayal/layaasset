@@ -18,6 +18,9 @@ services:
     environment:
       MONGODB_URI: mongodb://mongodb:27017/layaasset_db?replicaSet=layaasset
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
+      MAIL_MODE: ${MAIL_MODE:-disabled}
+      MAIL_ENCRYPTION_KEY: ${MAIL_ENCRYPTION_KEY:-}
+      ASSET_ENCRYPTION_KEY: ${ASSET_ENCRYPTION_KEY:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     depends_on:
       mongodb:

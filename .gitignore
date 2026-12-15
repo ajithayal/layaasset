@@ -8,3 +8,4 @@ dist/
 coverage/
 backups/
 next-env.d.ts
+ui-evidence/
