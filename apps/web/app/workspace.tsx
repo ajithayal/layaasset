@@ -27,11 +27,11 @@ const transitions: Record<string, string[]> = {
   available: ['assigned', 'maintenance', 'retired'], assigned: ['available', 'maintenance'],
   maintenance: ['available', 'retired'], retired: ['disposed'], disposed: [],
 };
-type User = { email: string; role: string; permissions: string[] };
+type User = { code?:string; email: string; role: string; permissions: string[] };
 type History = { _id: string; previous?: string; status: string; reason: string; actor: string; createdAt: string };
 class ApiError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
-async function request<T>(path: string, data?: object, company = '', site = ''): Promise<T> {
+export async function request<T>(path: string, data?: object, company = '', site = ''): Promise<T> {
   const headers = { ...(company && { 'X-Laya-Company': encodeURIComponent(company) }), ...(site && { 'X-Laya-Site': encodeURIComponent(site) }) };
   const response = await fetch('/api/v1/' + path, data ? {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
@@ -104,7 +104,7 @@ export default function Workspace() {
     setCounts(nextCounts);
   }, [api]);
   useEffect(() => {
-    request<User>('auth/me').then(account => { setCompany(sessionStorage.getItem(account.email+'.company') ?? ''); setSite(sessionStorage.getItem(account.email+'.site') ?? ''); setUser(account); }).catch(cause => {
+    request<User>('auth/me').then(account => { if(account.role==='platform-admin'||(account.code&&account.permissions.length===1)){window.location.replace('/enterprise');return;} setCompany(sessionStorage.getItem(account.email+'.company') ?? ''); setSite(sessionStorage.getItem(account.email+'.site') ?? ''); setUser(account); }).catch(cause => {
       setUser(null);
       if (!(cause instanceof ApiError && cause.status === 401)) setError('Unable to connect to LayaAsset.');
     });
@@ -143,11 +143,15 @@ export default function Workspace() {
   return <ThemeProvider theme={theme}><CssBaseline />{user === undefined ?
     <div className="login-page" data-theme={mode}><Stack spacing={2} sx={{ alignItems: 'center' }}><Brand /><CircularProgress aria-label="Loading LayaAsset" /></Stack></div> : !user ?
     <main className="login-page" data-theme={mode}><Brand showVersion /><div className="login-art" aria-hidden="true" /><form className="login" onSubmit={event => submit(event, async fields => {
-      setUser(await api<User>('auth/login', fields));
+      const account=await api<User>('auth/login', fields);
+      if(account.code||account.role==='platform-admin'){router.push('/enterprise');return;}
+      setUser(account);
       setShowPassword(false);
     })}>
       <h1>Sign in</h1><p>Access your organization’s asset inventory.</p>{errorBanner}
-      <label htmlFor="login-user">Username or email</label>
+      <label htmlFor="login-code">Organization code (if issued)</label>
+        <TextField id="login-code" size="small" name="code" autoComplete="organization" />
+        <label htmlFor="login-user">Username or email</label>
       <TextField size="small" id="login-user" autoComplete="username" name="email" required
         slotProps={{input: { endAdornment: <Mail size={16} /> }}} />
       <label htmlFor="login-password">Password</label>

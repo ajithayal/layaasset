@@ -76,6 +76,7 @@ export function Sidebar({ current, permissions, compact = false, toggleCompact, 
     {!compact && searching && <div className="sidebar-search"><TextField autoFocus size="small" fullWidth label="Search menu" value={query}
       onChange={event => setQuery(event.target.value)} /></div>}
     <nav aria-label="Main navigation" className="sidebar-scroll">
+      {permissions.includes('enterprise') && <Link href="/enterprise" className="group-toggle" title="Business workspace"><Boxes size={17}/>{!compact && 'Business workspace'}</Link>}
       {groups.map((item, index) => {
         const Icon = icons[item.icon];
         const selected = activeKey === item.key;

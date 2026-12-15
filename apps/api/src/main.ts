@@ -1,4 +1,8 @@
 import 'reflect-metadata';
+import { checkAccess, initializeEnterprise, isManaged } from './tenant.js';
+import { sandboxInvitation, startDelivery } from './outbox.js';
+import { EnterpriseController } from './enterprise.js';
+import { OperationsController } from './operations.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ProfileController, initializeProfiles,newQr,assignments } from './profile.js';
 import {
@@ -24,12 +28,12 @@ const trace=new AsyncLocalStorage<{ip:string;device:string;actorId?:string;role?
 const org = { type: String, required: true };
 export const User = mongoose.model('User', new Schema({
   org, email: { type: String, required: true, unique: true },
-  companyId: String, siteId: String,
+  companyId: String, siteId: String, access:String,
   username: { type: String, unique: true, sparse: true },
   password: { type: String, required: true, select: false },
   role: { type: String, enum: roles, required: true },
 }));
-const Session = mongoose.model('Session', new Schema({
+export const Session = mongoose.model('Session', new Schema({
   digest: { type: String, unique: true, required: true },
   user: { type: Schema.Types.ObjectId, required: true },
   expires: { type: Date, required: true, expires: 0 },
@@ -75,7 +79,7 @@ historySchema.pre('validate',async function() {
 });
 export const History=mongoose.model('AssetHistory',historySchema);
 
-function derivePassword(password: string, salt: string) {
+export function derivePassword(password: string, salt: string) {
   return new Promise<Buffer>((resolve, reject) => {
     scrypt(password, salt, 64, (error, derived) => {
       if (error) reject(error);
@@ -87,7 +91,7 @@ const digest = (token: string) => createHash('sha256').update(token).digest('hex
 const text = z.string().trim().min(1).max(120);
 const email = z.email().max(254).transform(value => value.toLowerCase());
 const username = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,31}$/);
-const loginBody = z.strictObject({ email: z.union([email, username]), password: z.string().min(1).max(256) });
+const loginBody = z.strictObject({ code:z.string().trim().toUpperCase().max(30).optional(), email: z.union([email, username]), password: z.string().min(1).max(256) });
 const assetBody = z.strictObject({
   name: text, category: text, company: text.optional(), site: text.optional(), location: text.optional(), serial: text.optional(),
 });
@@ -124,6 +128,7 @@ export async function actor(header?: string, permission?: Permission, scoped = f
   const session = await Session.findOne({ digest: digest(token), expires: mongoose.trusted({ $gt: new Date() }) });
   const user = session && await User.findById(session.user);
   if (!user) throw new UnauthorizedException();
+  await checkAccess(user,!!permission);
   if (permission && !permissionsFor(user.role).includes(permission)) throw new ForbiddenException();
   if (permission && (user.companyId || user.siteId) && !scoped) throw new ForbiddenException('This operation requires organization-wide access');
   const request=trace.getStore();if(request){request.actorId=String(user._id);request.role=user.role;}
@@ -134,6 +139,11 @@ export function enforceOrigin(origin?: string) {
 }
 function equipmentActor(user: { org: string; email: string; role: string }) {
   return { org: user.org, email: user.email, it: permissionsFor(user.role).includes('equipment.manage') };
+}
+async function account(user:{org:string;email:string;role:string;access?:string|null}){
+  const t=await checkAccess(user);
+  return {email:user.email,role:user.role,code:t?.code, organization:t?.name,
+    permissions:t ? [...(t.modules.includes('Assets')?permissionsFor(user.role):[]),'enterprise'] : permissionsFor(user.role)};
 }
 type Reply = { header(name: string, value: string): void };
 
@@ -157,17 +167,19 @@ class ApiController {
     if (!timingSafeEqual(actual, Buffer.from(stored, 'hex')) || !user) {
       throw new UnauthorizedException('Invalid username, email, or password');
     }
+    const tenant=await checkAccess(user);
+    if ((tenant?.code||'')!==(input.code||'')) throw new UnauthorizedException('Check organization code');
     const token = randomBytes(32).toString('hex');
     const age = 8 * 60 * 60;
     await Session.create({ digest: digest(token), user: user._id, expires: new Date(Date.now() + age * 1000) });
     reply.header('Set-Cookie', cookie(token, age));
-    return { email: user.email, role: user.role, permissions: permissionsFor(user.role) };
+    return account(user);
   }
 
   @Get('auth/me')
   async me(@Headers('cookie') header?: string) {
     const user = await actor(header);
-    return { email: user.email, role: user.role, permissions: permissionsFor(user.role) };
+    return account(user);
   }
 
   @Post('auth/logout')
@@ -540,7 +552,7 @@ class ApiController {
   }
 }
 
-@Module({ controllers: [ApiController, ProfileController] })
+@Module({ controllers: [ApiController, ProfileController, EnterpriseController, OperationsController] })
 class ApplicationModule {}
 
 const infrastructureTypes: Record<string, RegExp> = {
@@ -599,6 +611,12 @@ async function main() {
   await mongoose.connect(process.env.MONGODB_URI, { sanitizeFilter: true });
   await Promise.all([User.init(), Session.init(), Asset.init(), History.init(), Counter.init(), Audit.init(), Employee.init(), EquipmentRequest.init(), Invoice.init(), ModuleRecord.init(), ModuleChange.init()]);
   await initializeProfiles();
+  await initializeEnterprise();
+  if(process.argv.includes('--sandbox-invite')){
+    const value=await sandboxInvitation(parse(email,process.env.BOOTSTRAP_EMAIL));
+    if(value)process.stdout.write(value);
+    await mongoose.disconnect();return;
+  }
   const localAdmin = process.argv.includes('--create-local-admin');
   if (localAdmin && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(process.env.APP_ORIGIN).hostname)) {
     throw new Error('Local administrator provisioning requires a loopback application origin');
@@ -608,6 +626,7 @@ async function main() {
       password: z.string().min(localAdmin ? 8 : 14).max(256), org: text }), {
       email: process.env.BOOTSTRAP_EMAIL, username: process.env.BOOTSTRAP_USERNAME, password: process.env.BOOTSTRAP_PASSWORD, org: process.env.BOOTSTRAP_ORG,
     });
+    if(isManaged(input.org)) throw Error('Use organization provisioning');
     const role = localAdmin || process.argv.includes('--create-admin') ? 'admin' : parse(z.enum(roles), process.env.BOOTSTRAP_ROLE);
     const salt = randomBytes(16).toString('hex');
     await User.create({ email: input.email, username: input.username, org: input.org, role, companyId:process.env.BOOTSTRAP_COMPANY, siteId:process.env.BOOTSTRAP_SITE,
@@ -618,6 +637,7 @@ async function main() {
   const app = await NestFactory.create(ApplicationModule, new FastifyAdapter({ bodyLimit: 8 * 1024 * 1024 }));
   app.getHttpAdapter().getInstance().addHook('onRequest',(req,_res,done)=>trace.run({ip:req.ip,device:(req.headers['user-agent']||'').slice(0,250)},done));
   app.enableShutdownHooks();
+  startDelivery();
   await app.listen(4000, '0.0.0.0');
 }
 

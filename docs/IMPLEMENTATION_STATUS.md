@@ -1,5 +1,9 @@
 # Implementation status
 
+## Enterprise operations branch • 15 December 2026
+
+The [enterprise report](ENTERPRISE.md) tracks scope, role grants, migration, deployment and acceptance results. This is a private integration build. Keep the CRM, employee app and licensing additions off production until the open release gates are addressed.
+
 ## Presentation update
 
 The frontend uses a compact light and dark workspace with expandable permission-filtered navigation, responsive search and scope controls, asset charts, inventory cards, tables and forms. Dashboard bars use the loaded inventory. The status ring and total use the existing dashboard aggregation. The control above the bars switches between category, location and site. The design update builds on the asset-profile branch.
